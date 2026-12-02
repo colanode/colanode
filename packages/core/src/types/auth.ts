@@ -102,3 +102,26 @@ export const googleLoginInputSchema = z.object({
 });
 
 export type GoogleLoginInput = z.infer<typeof googleLoginInputSchema>;
+
+export const oidcClientTypeSchema = z.enum(['web', 'desktop']);
+
+export type OidcClientType = z.infer<typeof oidcClientTypeSchema>;
+
+export const oidcStartInputSchema = z.object({
+  clientType: oidcClientTypeSchema,
+  redirectUri: z.string().url().optional(),
+});
+
+export type OidcStartInput = z.infer<typeof oidcStartInputSchema>;
+
+export const oidcStartOutputSchema = z.object({
+  authorizationUrl: z.string().url(),
+});
+
+export type OidcStartOutput = z.infer<typeof oidcStartOutputSchema>;
+
+export const oidcExchangeInputSchema = z.object({
+  otc: z.string().min(1),
+});
+
+export type OidcExchangeInput = z.infer<typeof oidcExchangeInputSchema>;

@@ -27,6 +27,15 @@ export interface ColanodeWindowApi {
   showFileSaveDialog: (
     options: SaveDialogOptions
   ) => Promise<string | undefined>;
+  startOidcLoopback?: () => Promise<{
+    sessionId: string;
+    redirectUri: string;
+  }>;
+  waitForOidcCallback?: (sessionId: string) => Promise<{
+    otc?: string;
+    error?: string;
+    errorDescription?: string;
+  }>;
 }
 
 declare global {

@@ -38,6 +38,20 @@ export type SelectAccount = Selectable<AccountTable>;
 export type CreateAccount = Insertable<AccountTable>;
 export type UpdateAccount = Updateable<AccountTable>;
 
+interface AccountOidcIdentityTable {
+  id: ColumnType<string, string, never>;
+  account_id: ColumnType<string, string, never>;
+  issuer: ColumnType<string, string, never>;
+  subject: ColumnType<string, string, never>;
+  email: ColumnType<string | null, string | null, string | null>;
+  created_at: ColumnType<Date, Date, never>;
+  last_login_at: ColumnType<Date, Date, Date>;
+}
+
+export type SelectAccountOidcIdentity = Selectable<AccountOidcIdentityTable>;
+export type CreateAccountOidcIdentity = Insertable<AccountOidcIdentityTable>;
+export type UpdateAccountOidcIdentity = Updateable<AccountOidcIdentityTable>;
+
 interface DeviceTable {
   id: ColumnType<string, string, never>;
   account_id: ColumnType<string, string, never>;
@@ -308,6 +322,7 @@ interface CounterTable {
 
 export interface DatabaseSchema {
   accounts: AccountTable;
+  account_oidc_identities: AccountOidcIdentityTable;
   devices: DeviceTable;
   workspaces: WorkspaceTable;
   users: UserTable;

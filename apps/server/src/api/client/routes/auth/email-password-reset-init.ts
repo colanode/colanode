@@ -33,10 +33,20 @@ export const emailPasswordResetInitRoute: FastifyPluginCallbackZod = (
       response: {
         200: emailPasswordResetInitOutputSchema,
         400: apiErrorOutputSchema,
+        403: apiErrorOutputSchema,
         429: apiErrorOutputSchema,
       },
     },
     handler: async (request, reply) => {
+      if (
+        config.account.oidc.enabled &&
+        config.account.oidc.disablePasswordLogin
+      ) {
+        return reply.code(403).send({
+          code: ApiErrorCode.PasswordLoginDisabled,
+          message: 'Password login is disabled on this server. Please sign in with SSO.',
+        });
+      }
       const input = request.body;
       const email = input.email.toLowerCase();
 

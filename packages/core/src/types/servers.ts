@@ -10,8 +10,20 @@ export const serverGoogleConfigSchema = z.discriminatedUnion('enabled', [
   }),
 ]);
 
+export const serverOidcConfigSchema = z.discriminatedUnion('enabled', [
+  z.object({
+    enabled: z.literal(true),
+    displayName: z.string(),
+  }),
+  z.object({
+    enabled: z.literal(false),
+  }),
+]);
+
 export const serverAccountConfigSchema = z.object({
   google: serverGoogleConfigSchema,
+  oidc: serverOidcConfigSchema.optional(),
+  passwordLoginEnabled: z.boolean().optional(),
 });
 
 export const serverConfigSchema = z.object({

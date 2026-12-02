@@ -8,6 +8,7 @@ import { isServerOutdated } from '@colanode/client/lib/servers';
 import { AppService } from '@colanode/client/services/app-service';
 import {
   Server,
+  ServerAccountAttributes,
   ServerAttributes,
   ServerState,
 } from '@colanode/client/types/servers';
@@ -103,14 +104,7 @@ export class ServerService {
       const attributes: ServerAttributes = {
         ...this.attributes,
         sha: config.sha,
-        account: config.account?.google.enabled
-          ? {
-              google: {
-                enabled: config.account.google.enabled,
-                clientId: config.account.google.clientId,
-              },
-            }
-          : undefined,
+        account: ServerService.mapAccountAttributes(config.account),
       };
 
       this.attributes = attributes;
@@ -160,6 +154,34 @@ export class ServerService {
     });
 
     return isAvailable;
+  }
+
+  public static mapAccountAttributes(
+    account?: ServerConfig['account']
+  ): ServerAccountAttributes | undefined {
+    if (!account) {
+      return undefined;
+    }
+
+    return {
+      google: account.google.enabled
+        ? {
+            enabled: true,
+            clientId: account.google.clientId,
+          }
+        : {
+            enabled: false,
+          },
+      oidc: account.oidc?.enabled
+        ? {
+            enabled: true,
+            displayName: account.oidc.displayName,
+          }
+        : {
+            enabled: false,
+          },
+      passwordLoginEnabled: account.passwordLoginEnabled ?? true,
+    };
   }
 
   public static async fetchServerConfig(configUrl: URL | string) {

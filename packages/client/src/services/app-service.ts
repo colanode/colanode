@@ -256,14 +256,7 @@ export class AppService {
       sha: config.sha,
       pathPrefix: config.pathPrefix,
       insecure: url.protocol === 'http:',
-      account: config.account?.google.enabled
-        ? {
-            google: {
-              enabled: config.account.google.enabled,
-              clientId: config.account.google.clientId,
-            },
-          }
-        : undefined,
+      account: ServerService.mapAccountAttributes(config.account),
     };
 
     const createdServer = await this.database

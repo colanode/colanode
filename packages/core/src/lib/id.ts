@@ -4,6 +4,7 @@ const ulid = monotonicFactory();
 
 export enum IdType {
   Account = 'ac',
+  OidcIdentity = 'oi',
   Workspace = 'wc',
   User = 'us',
   Version = 've',
