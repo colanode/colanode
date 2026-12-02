@@ -46,7 +46,7 @@ export const FileNode = Node.create<FileNodeOptions>({
     const options = this.options;
     return {
       addFile: (tempFile: TempFile) => {
-        return ({ editor, tr }) => {
+        return ({ editor }) => {
           (async () => {
             const fileCreateResult = await window.colanode.executeMutation({
               type: 'file.create',
@@ -60,8 +60,12 @@ export const FileNode = Node.create<FileNodeOptions>({
               return;
             }
 
+            if (editor.isDestroyed) {
+              return;
+            }
+
             const fileId = fileCreateResult.output.id;
-            const pos = tr.selection.$head.pos;
+            const pos = editor.state.selection.$head.pos;
             editor
               .chain()
               .focus()
@@ -100,6 +104,9 @@ export const FileNode = Node.create<FileNodeOptions>({
             (async () => {
               for (const file of files) {
                 const tempFile = await window.colanode.saveTempFile(file);
+                if (editor.isDestroyed) {
+                  return;
+                }
                 editor.commands.addFile(tempFile);
               }
             })();
@@ -120,6 +127,9 @@ export const FileNode = Node.create<FileNodeOptions>({
             (async () => {
               for (const file of files) {
                 const tempFile = await window.colanode.saveTempFile(file);
+                if (editor.isDestroyed) {
+                  return;
+                }
                 editor.commands.addFile(tempFile);
               }
             })();
