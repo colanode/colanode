@@ -38,20 +38,14 @@ export const TempFileNode = Node.create({
     return {
       addTempFile:
         (file: TempFile) =>
-        ({ editor, tr }: CommandProps) => {
+        ({ commands, tr }: CommandProps) => {
           const pos = tr.selection.$head.pos;
-          editor
-            .chain()
-            .focus()
-            .insertContentAt(pos, {
-              type: 'tempFile',
-              attrs: {
-                id: file.id,
-              },
-            })
-            .run();
-
-          return true;
+          return commands.insertContentAt(pos, {
+            type: 'tempFile',
+            attrs: {
+              id: file.id,
+            },
+          });
         },
     };
   },
@@ -70,7 +64,10 @@ export const TempFileNode = Node.create({
             (async () => {
               for (const file of files) {
                 const tempFile = await window.colanode.saveTempFile(file);
-                editor.commands.addTempFile(tempFile);
+                if (editor.isDestroyed) {
+                  return;
+                }
+                editor.chain().focus().addTempFile(tempFile).run();
               }
             })();
 
@@ -90,7 +87,10 @@ export const TempFileNode = Node.create({
             (async () => {
               for (const file of files) {
                 const tempFile = await window.colanode.saveTempFile(file);
-                editor.commands.addTempFile(tempFile);
+                if (editor.isDestroyed) {
+                  return;
+                }
+                editor.chain().focus().addTempFile(tempFile).run();
               }
             })();
 
