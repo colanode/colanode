@@ -1,7 +1,6 @@
 {
   "_comment": "Colanode Server Configuration - Copy this file to config.local.json for local development or use it as a template for your self-hosted server",
   "_docs": "https://colanode.com/docs/self-hosting/configuration/",
-
   "name": "Colanode Local",
   "web": {
     "domain": "localhost:4000"
@@ -21,6 +20,22 @@
       "enabled": false,
       "clientId": "env://ACCOUNT_GOOGLE_CLIENT_ID",
       "clientSecret": "env://ACCOUNT_GOOGLE_CLIENT_SECRET"
+    },
+    "oidc": {
+      "enabled": false,
+      "displayName": "SSO",
+      "issuerUrl": "env://OIDC_ISSUER_URL",
+      "clientId": "env://OIDC_CLIENT_ID",
+      "clientSecret": "env://OIDC_CLIENT_SECRET",
+      "scopes": [
+        "openid",
+        "email",
+        "profile"
+      ],
+      "autoCreateAccount": true,
+      "autoLinkByVerifiedEmail": true,
+      "allowedDomains": [],
+      "disablePasswordLogin": false
     }
   },
   "postgres": {

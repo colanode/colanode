@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import http from 'node:http';
 import {
   app as electronApp,
   BrowserWindow,
@@ -368,3 +370,113 @@ ipcMain.handle(
     return result.filePath;
   }
 );
+
+interface OidcLoopbackSession {
+  server: http.Server;
+  promise: Promise<{
+    otc?: string;
+    error?: string;
+    errorDescription?: string;
+  }>;
+}
+
+const oidcLoopbackSessions = new Map<string, OidcLoopbackSession>();
+
+ipcMain.handle('oidc-start-loopback', async () => {
+  const sessionId = crypto.randomBytes(16).toString('hex');
+
+  let resolveCallback!: (result: {
+    otc?: string;
+    error?: string;
+    errorDescription?: string;
+  }) => void;
+
+  const promise = new Promise<{
+    otc?: string;
+    error?: string;
+    errorDescription?: string;
+  }>((resolve) => {
+    resolveCallback = resolve;
+  });
+
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (reqUrl.pathname !== '/oidc/callback') {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+
+    const otc = reqUrl.searchParams.get('otc') ?? undefined;
+    const error = reqUrl.searchParams.get('error') ?? undefined;
+    const errorDescription =
+      reqUrl.searchParams.get('error_description') ?? undefined;
+
+    const ok = Boolean(otc && !error);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      ok
+        ? '<!doctype html><html><body style="font-family:sans-serif;text-align:center;padding:48px"><h2>Signed in to Colanode</h2><p>You can close this tab and return to the desktop app.</p></body></html>'
+        : '<!doctype html><html><body style="font-family:sans-serif;text-align:center;padding:48px"><h2>Sign-in failed</h2><p>You can close this tab and return to Colanode for details.</p></body></html>'
+    );
+
+    cleanup();
+    const focusedWindow = BrowserWindow.getAllWindows()[0];
+    if (focusedWindow) {
+      if (focusedWindow.isMinimized()) {
+        focusedWindow.restore();
+      }
+      focusedWindow.focus();
+    }
+    resolveCallback({ otc, error, errorDescription });
+  });
+
+  let cleaned = false;
+  const timeout = setTimeout(() => {
+    cleanup();
+    resolveCallback({
+      error: 'oidc_timeout',
+      errorDescription: 'OIDC sign-in timed out. Please try again.',
+    });
+  }, 5 * 60 * 1000);
+
+  const cleanup = () => {
+    if (cleaned) {
+      return;
+    }
+    cleaned = true;
+    clearTimeout(timeout);
+    oidcLoopbackSessions.delete(sessionId);
+    server.close();
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    cleanup();
+    throw new Error('Failed to start local OIDC callback server.');
+  }
+
+  oidcLoopbackSessions.set(sessionId, { server, promise });
+
+  return {
+    sessionId,
+    redirectUri: `http://127.0.0.1:${address.port}/oidc/callback`,
+  };
+});
+
+ipcMain.handle('oidc-wait-callback', async (_, sessionId: string) => {
+  const session = oidcLoopbackSessions.get(sessionId);
+  if (!session) {
+    return {
+      error: 'oidc_invalid_state',
+      errorDescription: 'OIDC login session not found.',
+    };
+  }
+
+  return await session.promise;
+});

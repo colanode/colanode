@@ -6,6 +6,7 @@ import { LoginOutput } from '@colanode/core';
 import { LoginForm } from '@colanode/ui/components/auth/email-login-form';
 import { EmailVerifyForm } from '@colanode/ui/components/auth/email-verify-form';
 import { GoogleLogin } from '@colanode/ui/components/auth/google-login';
+import { OidcLogin } from '@colanode/ui/components/auth/oidc-login';
 import { Button } from '@colanode/ui/components/ui/button';
 import { useAuth } from '@colanode/ui/contexts/auth';
 import { useMutation } from '@colanode/ui/hooks/use-mutation';
@@ -135,6 +136,9 @@ export const Login = () => {
     });
   };
 
+  const passwordLoginEnabled =
+    auth.server.attributes.account?.passwordLoginEnabled !== false;
+
   return (
     <div className="flex flex-col gap-6 w-full">
       <div className="flex flex-col gap-2 text-center">
@@ -145,32 +149,45 @@ export const Login = () => {
         </h1>
         <p className="text-sm text-muted-foreground">
           {state.type === 'login'
-            ? 'Enter your email and password to login to your account'
+            ? passwordLoginEnabled
+              ? 'Enter your email and password to login to your account'
+              : 'Sign in with your organization account'
             : 'Enter the code sent to your email'}
         </p>
       </div>
       <div className="flex flex-col gap-6">
         {state.type === 'login' && (
           <>
-            <LoginForm
-              onSubmit={handleLoginSubmit}
-              isPending={isEmailLoginPending}
+            {passwordLoginEnabled && (
+              <LoginForm
+                onSubmit={handleLoginSubmit}
+                isPending={isEmailLoginPending}
+              />
+            )}
+            <OidcLogin
+              disabled={
+                isEmailLoginPending ||
+                isEmailVerifyPending ||
+                isGoogleLoginPending
+              }
             />
             <GoogleLogin
               context="login"
               onLogin={handleGoogleLogin}
               isPending={isGoogleLoginPending}
             />
-            <Button
-              variant="link"
-              className="w-full text-muted-foreground"
-              onClick={() => {
-                navigate({ to: '/auth/register' });
-              }}
-              type="button"
-            >
-              No account yet? Register
-            </Button>
+            {passwordLoginEnabled && (
+              <Button
+                variant="link"
+                className="w-full text-muted-foreground"
+                onClick={() => {
+                  navigate({ to: '/auth/register' });
+                }}
+                type="button"
+              >
+                No account yet? Register
+              </Button>
+            )}
           </>
         )}
         {state.type === 'verify' && (

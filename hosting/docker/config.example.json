@@ -1,0 +1,39 @@
+{
+  "server": {
+    "url": "https://noteserver.example.com"
+  },
+  "web": {
+    "domain": "note.example.com",
+    "protocol": "https"
+  },
+  "cors": {
+    "origin": [
+      "https://note.example.com",
+      "http://localhost:4000"
+    ],
+    "maxAge": 7200
+  },
+  "account": {
+    "google": {
+      "enabled": false,
+      "clientId": "env://GOOGLE_CLIENT_ID",
+      "clientSecret": "env://GOOGLE_CLIENT_SECRET"
+    },
+    "oidc": {
+      "enabled": false,
+      "displayName": "Authentik",
+      "issuerUrl": "env://OIDC_ISSUER_URL",
+      "clientId": "env://OIDC_CLIENT_ID",
+      "clientSecret": "env://OIDC_CLIENT_SECRET",
+      "scopes": [
+        "openid",
+        "email",
+        "profile"
+      ],
+      "autoCreateAccount": true,
+      "autoLinkByVerifiedEmail": true,
+      "allowedDomains": [],
+      "disablePasswordLogin": false
+    }
+  }
+}

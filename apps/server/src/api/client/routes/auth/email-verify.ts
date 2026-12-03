@@ -8,6 +8,7 @@ import {
   loginOutputSchema,
 } from '@colanode/core';
 import { database } from '@colanode/server/data/database';
+import { config } from '@colanode/server/lib/config';
 import {
   buildLoginSuccessOutput,
   verifyOtpCode,
@@ -26,11 +27,21 @@ export const emailVerifyRoute: FastifyPluginCallbackZod = (
       response: {
         200: loginOutputSchema,
         400: apiErrorOutputSchema,
+        403: apiErrorOutputSchema,
         404: apiErrorOutputSchema,
         429: apiErrorOutputSchema,
       },
     },
     handler: async (request, reply) => {
+      if (
+        config.account.oidc.enabled &&
+        config.account.oidc.disablePasswordLogin
+      ) {
+        return reply.code(403).send({
+          code: ApiErrorCode.PasswordLoginDisabled,
+          message: 'Password login is disabled on this server. Please sign in with SSO.',
+        });
+      }
       const input = request.body;
       const accountId = await verifyOtpCode(input.id, input.otp);
 

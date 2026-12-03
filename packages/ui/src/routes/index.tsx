@@ -2,6 +2,7 @@ import { createRouter } from '@tanstack/react-router';
 
 import { authRoute } from '@colanode/ui/routes/auth';
 import { loginRoute } from '@colanode/ui/routes/auth/login';
+import { oidcCallbackRoute } from '@colanode/ui/routes/auth/oidc-callback';
 import { registerRoute } from '@colanode/ui/routes/auth/register';
 import { resetRoute } from '@colanode/ui/routes/auth/reset';
 import { workspaceCreateRoute } from '@colanode/ui/routes/create';
@@ -53,6 +54,7 @@ import {
 
 export const routeTree = rootRoute.addChildren([
   homeRoute,
+  oidcCallbackRoute,
   authRoute.addChildren([loginRoute, registerRoute, resetRoute]),
   workspaceCreateRoute,
   workspaceRoute.addChildren([

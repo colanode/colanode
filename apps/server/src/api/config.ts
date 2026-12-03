@@ -13,6 +13,10 @@ export const configGetRoute: FastifyPluginCallbackZod = (instance, _, done) => {
       },
     },
     handler: async (request) => {
+      const passwordLoginEnabled = !(
+        config.account.oidc.enabled && config.account.oidc.disablePasswordLogin
+      );
+
       const output: ServerConfig = {
         name: config.name,
         avatar: config.avatar ?? '',
@@ -29,6 +33,15 @@ export const configGetRoute: FastifyPluginCallbackZod = (instance, _, done) => {
             : {
                 enabled: false,
               },
+          oidc: config.account.oidc.enabled
+            ? {
+                enabled: true,
+                displayName: config.account.oidc.displayName,
+              }
+            : {
+                enabled: false,
+              },
+          passwordLoginEnabled,
         },
       };
 

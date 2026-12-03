@@ -1,8 +1,13 @@
 export type ServerAccountAttributes = {
-  google: {
+  google?: {
     enabled: boolean;
-    clientId: string;
+    clientId?: string;
   };
+  oidc?: {
+    enabled: boolean;
+    displayName?: string;
+  };
+  passwordLoginEnabled?: boolean;
 };
 
 export type ServerAttributes = {

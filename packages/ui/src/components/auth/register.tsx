@@ -6,6 +6,7 @@ import { LoginOutput } from '@colanode/core';
 import { RegisterForm } from '@colanode/ui/components/auth/email-register-form';
 import { EmailVerifyForm } from '@colanode/ui/components/auth/email-verify-form';
 import { GoogleLogin } from '@colanode/ui/components/auth/google-login';
+import { OidcLogin } from '@colanode/ui/components/auth/oidc-login';
 import { Button } from '@colanode/ui/components/ui/button';
 import { useAuth } from '@colanode/ui/contexts/auth';
 import { useMutation } from '@colanode/ui/hooks/use-mutation';
@@ -138,42 +139,60 @@ export const Register = () => {
     });
   };
 
+  const passwordLoginEnabled =
+    auth.server.attributes.account?.passwordLoginEnabled !== false;
+
   return (
     <div className="flex flex-col gap-6 w-full">
       <div className="flex flex-col gap-2 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">
           {state.type === 'register'
-            ? 'Create an account'
+            ? passwordLoginEnabled
+              ? 'Create an account'
+              : 'Sign in with SSO'
             : 'Verify your email'}
         </h1>
         <p className="text-sm text-muted-foreground">
           {state.type === 'register'
-            ? 'Sign up to get started with Colanode'
+            ? passwordLoginEnabled
+              ? 'Sign up to get started with Colanode'
+              : 'Sign in with your organization account'
             : 'Enter the code sent to your email'}
         </p>
       </div>
       <div className="flex flex-col gap-4">
         {state.type === 'register' && (
           <>
-            <RegisterForm
-              onSubmit={handleRegisterSubmit}
-              isPending={isEmailRegisterPending}
+            {passwordLoginEnabled && (
+              <RegisterForm
+                onSubmit={handleRegisterSubmit}
+                isPending={isEmailRegisterPending}
+              />
+            )}
+            <OidcLogin
+              disabled={
+                isEmailRegisterPending ||
+                isEmailVerifyPending ||
+                isGoogleRegisterPending
+              }
             />
             <GoogleLogin
               context="register"
               onLogin={handleGoogleRegister}
               isPending={isGoogleRegisterPending}
             />
-            <Button
-              variant="link"
-              className="w-full text-muted-foreground"
-              onClick={() => {
-                navigate({ to: '/auth/login' });
-              }}
-              type="button"
-            >
-              Already have an account? Login
-            </Button>
+            {passwordLoginEnabled && (
+              <Button
+                variant="link"
+                className="w-full text-muted-foreground"
+                onClick={() => {
+                  navigate({ to: '/auth/login' });
+                }}
+                type="button"
+              >
+                Already have an account? Login
+              </Button>
+            )}
           </>
         )}
         {state.type === 'verify' && (

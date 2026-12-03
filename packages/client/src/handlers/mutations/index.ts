@@ -15,6 +15,8 @@ import { EmailPasswordResetInitMutationHandler } from './auth/email-password-res
 import { EmailRegisterMutationHandler } from './auth/email-register';
 import { EmailVerifyMutationHandler } from './auth/email-verify';
 import { GoogleLoginMutationHandler } from './auth/google-login';
+import { OidcExchangeMutationHandler } from './auth/oidc-exchange';
+import { OidcStartMutationHandler } from './auth/oidc-start';
 import { AvatarUploadMutationHandler } from './avatars/avatar-upload';
 import { ChatCreateMutationHandler } from './chats/chat-create';
 import { DocumentUpdateMutationHandler } from './documents/document-update';
@@ -55,6 +57,8 @@ export const buildMutationHandlerMap = (
     'email.register': new EmailRegisterMutationHandler(app),
     'email.verify': new EmailVerifyMutationHandler(app),
     'google.login': new GoogleLoginMutationHandler(app),
+    'oidc.start': new OidcStartMutationHandler(app),
+    'oidc.exchange': new OidcExchangeMutationHandler(app),
     'node.delete': new NodeDeleteMutationHandler(app),
     'node.create': new NodeCreateMutationHandler(app),
     'node.update': new NodeUpdateMutationHandler(app),

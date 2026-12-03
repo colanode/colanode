@@ -64,6 +64,14 @@ contextBridge.exposeInMainWorld('colanode', {
   showFileSaveDialog: async ({ name }: { name: string }) => {
     return ipcRenderer.invoke('show-file-save-dialog', { name });
   },
+
+  startOidcLoopback: async () => {
+    return ipcRenderer.invoke('oidc-start-loopback');
+  },
+
+  waitForOidcCallback: async (sessionId: string) => {
+    return ipcRenderer.invoke('oidc-wait-callback', sessionId);
+  },
 });
 
 contextBridge.exposeInMainWorld('eventBus', {
