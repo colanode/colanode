@@ -24,8 +24,13 @@ const fileStorageProviderConfigSchema = z.object({
   type: z.literal('file'),
   directory: z
     .string({ error: 'Storage file directory is required' })
-    .default('./data')
-    .transform(resolveConfigReference),
+    .transform(resolveConfigReference)
+    .pipe(
+      z
+        .string()
+        .trim()
+        .min(1, { error: 'Storage file directory is required' })
+    ),
 });
 
 const gcsStorageProviderConfigSchema = z.object({
@@ -54,16 +59,19 @@ const azureStorageProviderConfigSchema = z.object({
     .transform(resolveConfigReference),
 });
 
-export const storageProviderConfigSchema = z
-  .discriminatedUnion('type', [
+export const storageProviderConfigSchema = z.discriminatedUnion(
+  'type',
+  [
     s3StorageProviderConfigSchema,
     fileStorageProviderConfigSchema,
     gcsStorageProviderConfigSchema,
     azureStorageProviderConfigSchema,
-  ])
-  .prefault({
-    type: 'file',
-  });
+  ],
+  {
+    error:
+      'Storage provider is required in config.json (type: "file", "s3", "gcs", or "azure")',
+  }
+);
 
 export const tusLockerSchema = z
   .discriminatedUnion('type', [
@@ -104,12 +112,16 @@ export const tusConfigSchema = z
   })
   .prefault({});
 
-export const storageConfigSchema = z
-  .object({
+export const storageConfigSchema = z.object(
+  {
     tus: tusConfigSchema,
     provider: storageProviderConfigSchema,
-  })
-  .prefault({});
+  },
+  {
+    error:
+      'Storage configuration is required in config.json (e.g. storage.provider with type "file" and directory "/var/lib/colanode/storage", or "s3")',
+  }
+);
 
 export type TusLockerConfig = z.infer<typeof tusLockerSchema>;
 export type TusCacheConfig = z.infer<typeof tusCacheSchema>;

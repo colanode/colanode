@@ -89,7 +89,7 @@ services:
       POSTGRES_URL: postgres://colanode_user:postgrespass123@postgres:5432/colanode_db
       REDIS_URL: redis://:your_valkey_password@valkey:6379/0
 
-      # Mount ./config.json into /config.json to configure reverse proxy, CORS, Google & OIDC SSO
+      # Mount ./config.json into /config.json to configure storage (required), reverse proxy, CORS, Google & OIDC SSO
       CONFIG: /config.json
 
       # Optional OAuth / OIDC credentials loaded from .env

@@ -35,5 +35,11 @@
       "allowedDomains": [],
       "disablePasswordLogin": false
     }
+  },
+  "storage": {
+    "provider": {
+      "type": "file",
+      "directory": "/var/lib/colanode/storage"
+    }
   }
 }
