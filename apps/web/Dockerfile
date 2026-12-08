@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:26.13.1-alpine AS build
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ COPY ../../packages/ui/package.json packages/ui/package.json
 COPY ../../apps/web/package.json apps/web/package.json
 
 # Install dependencies
-RUN npm ci
+RUN npm ci --include-workspace-root -w @colanode/core -w @colanode/crdt -w @colanode/client -w @colanode/ui -w @colanode/web
 
 # Copy source files
 COPY ../../packages/core packages/core
@@ -34,8 +34,7 @@ RUN npm run build -w @colanode/core && \
     npm run build -w @colanode/crdt && \
     npm run build -w @colanode/client && \
     npm run build -w @colanode/ui && \
-    npm run build -w @colanode/web && \
-    npm prune --production
+    npm run build -w @colanode/web
 
 
 FROM nginx:1.27-alpine
