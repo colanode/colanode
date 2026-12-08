@@ -19,7 +19,7 @@
     "@colanode/core": "*",
     "@colanode/crdt": "*",
     "adm-zip": "^0.5.17",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^13.2.0",
     "ky": "^1.14.3",
     "svg-sprite": "^2.0.4",
     "svgo": "^4.0.1"
