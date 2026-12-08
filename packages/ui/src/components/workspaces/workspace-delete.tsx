@@ -1,5 +1,8 @@
+import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { toast } from 'sonner';
+
+import { collections } from '@colanode/ui/collections';
 
 import {
   AlertDialog,
@@ -17,6 +20,7 @@ import { useMutation } from '@colanode/ui/hooks/use-mutation';
 
 export const WorkspaceDelete = () => {
   const workspace = useWorkspace();
+  const navigate = useNavigate();
   const { mutate, isPending } = useMutation();
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -68,6 +72,27 @@ export const WorkspaceDelete = () => {
                   onSuccess() {
                     setShowDeleteModal(false);
                     toast.success('Workspace was deleted successfully');
+
+                    const nextWorkspace = Array.from(
+                      collections.workspaces.values()
+                    ).find(
+                      (item) =>
+                        item.userId !== workspace.userId &&
+                        collections.accounts.has(item.accountId)
+                    );
+
+                    if (nextWorkspace) {
+                      navigate({
+                        to: '/workspace/$userId',
+                        params: { userId: nextWorkspace.userId },
+                        replace: true,
+                      });
+                    } else {
+                      navigate({
+                        to: '/create',
+                        replace: true,
+                      });
+                    }
                   },
                   onError(error) {
                     toast.error(error.message);
