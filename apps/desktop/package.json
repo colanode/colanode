@@ -38,7 +38,7 @@
     "@colanode/client": "*",
     "@colanode/core": "*",
     "@colanode/ui": "*",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^13.2.0",
     "bufferutil": "^4.1.0",
     "electron-squirrel-startup": "^1.0.1",
     "update-electron-app": "^3.1.2",
