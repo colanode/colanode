@@ -19,6 +19,11 @@ export abstract class AuthMutationHandlerBase {
     const { createdAccount, createdWorkspaces } = await this.app.database
       .transaction()
       .execute(async (trx) => {
+        await trx
+          .deleteFrom('accounts')
+          .where('id', '=', login.account.id)
+          .execute();
+
         const createdAccount = await trx
           .insertInto('accounts')
           .returningAll()
@@ -44,6 +49,11 @@ export abstract class AuthMutationHandlerBase {
         const createdWorkspaces = [];
         if (login.workspaces.length > 0) {
           for (const workspace of login.workspaces) {
+            await trx
+              .deleteFrom('workspaces')
+              .where('user_id', '=', workspace.user.id)
+              .execute();
+
             const createdWorkspace = await trx
               .insertInto('workspaces')
               .returningAll()

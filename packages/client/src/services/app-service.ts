@@ -186,6 +186,29 @@ export class AppService {
       .execute();
 
     for (const workspace of workspaces) {
+      if (!this.accounts.has(workspace.account_id)) {
+        debug(
+          `Cleaning up orphaned workspace ${workspace.workspace_id} for missing account ${workspace.account_id}`
+        );
+        await this.database
+          .deleteFrom('workspaces')
+          .where('user_id', '=', workspace.user_id)
+          .execute();
+        try {
+          await this.kysely.delete(
+            this.path.workspaceDatabase(workspace.user_id)
+          );
+        } catch {
+          // ignore
+        }
+        try {
+          await this.fs.delete(this.path.workspace(workspace.user_id));
+        } catch {
+          // ignore
+        }
+        continue;
+      }
+
       await this.initWorkspace(workspace);
     }
   }

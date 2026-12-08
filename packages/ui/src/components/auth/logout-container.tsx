@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 
+import { collections } from '@colanode/ui/collections';
 import { LogoutBreadcrumb } from '@colanode/ui/components/auth/logout-breadcrumb';
 import { Container } from '@colanode/ui/components/layouts/containers/container';
 import { Button } from '@colanode/ui/components/ui/button';
@@ -43,8 +44,11 @@ export const LogoutContainer = () => {
                       accountId: workspace.accountId,
                     },
                     onSuccess() {
+                      const hasOtherAccounts = Array.from(
+                        collections.accounts.values()
+                      ).some((account) => account.id !== workspace.accountId);
                       navigate({
-                        to: '/',
+                        to: hasOtherAccounts ? '/' : '/auth/login',
                         replace: true,
                       });
                     },

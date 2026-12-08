@@ -2,9 +2,9 @@ import { collections } from '@colanode/ui/collections';
 import { buildMetadataKey } from '@colanode/ui/collections/metadata';
 
 export const getDefaultWorkspaceUserId = () => {
-  const workspaceUserIds = collections.workspaces.map(
-    (workspace) => workspace.userId
-  );
+  const workspaceUserIds = Array.from(collections.workspaces.values())
+    .filter((workspace) => collections.accounts.has(workspace.accountId))
+    .map((workspace) => workspace.userId);
 
   const metadataKey = buildMetadataKey('app', 'workspace');
   const metadataValue = collections.metadata.get(metadataKey)?.value;

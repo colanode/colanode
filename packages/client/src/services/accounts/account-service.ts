@@ -112,6 +112,35 @@ export class AccountService {
         await workspace.delete();
       }
 
+      const remainingWorkspaces = await this.app.database
+        .deleteFrom('workspaces')
+        .returningAll()
+        .where('account_id', '=', this.account.id)
+        .execute();
+
+      for (const remainingWorkspace of remainingWorkspaces) {
+        try {
+          await this.app.kysely.delete(
+            this.app.path.workspaceDatabase(remainingWorkspace.user_id)
+          );
+        } catch {
+          // ignore if workspace database does not exist
+        }
+
+        try {
+          await this.app.fs.delete(
+            this.app.path.workspace(remainingWorkspace.user_id)
+          );
+        } catch {
+          // ignore if workspace directory does not exist
+        }
+
+        eventBus.publish({
+          type: 'workspace.deleted',
+          workspace: mapWorkspace(remainingWorkspace),
+        });
+      }
+
       const deletedAccount = await this.app.database
         .deleteFrom('accounts')
         .where('id', '=', this.account.id)
@@ -318,6 +347,7 @@ export class AccountService {
       });
 
       for (const createdWorkspace of result.createdWorkspaces) {
+        await this.app.initWorkspace(createdWorkspace);
         eventBus.publish({
           type: 'workspace.created',
           workspace: mapWorkspace(createdWorkspace),
@@ -332,10 +362,17 @@ export class AccountService {
       }
 
       for (const deletedWorkspace of result.deletedWorkspaces) {
-        eventBus.publish({
-          type: 'workspace.deleted',
-          workspace: mapWorkspace(deletedWorkspace),
-        });
+        const workspaceService = this.app.getWorkspace(
+          deletedWorkspace.user_id
+        );
+        if (workspaceService) {
+          await workspaceService.delete();
+        } else {
+          eventBus.publish({
+            type: 'workspace.deleted',
+            workspace: mapWorkspace(deletedWorkspace),
+          });
+        }
       }
     } catch (error) {
       const parsedError = await parseApiError(error);
