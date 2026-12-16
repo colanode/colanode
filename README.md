@@ -1,3 +1,4 @@
+[Forked version of colanode and focusing on docker image optimization with security updates and additional feature] 
 <div align="center">
 <img alt="Colanode cover" src="assets/images/colanode-github-cover.jpg">
 <p></p>
