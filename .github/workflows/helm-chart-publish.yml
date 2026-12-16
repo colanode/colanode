@@ -8,6 +8,7 @@ on:
 
 jobs:
   publish:
+    if: github.repository == 'colanode/colanode'
     runs-on: ubuntu-latest
     env:
       S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}

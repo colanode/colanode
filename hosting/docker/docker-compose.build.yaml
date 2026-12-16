@@ -1,0 +1,12 @@
+# Optional override for building server and web from local source code:
+#   docker compose -f docker-compose.yaml -f docker-compose.build.yaml up -d --build
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile

@@ -10,6 +10,9 @@ env:
 jobs:
   tag-latest:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Set up Docker Buildx
@@ -22,9 +25,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract version from tag
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
-
       - name: Tag as latest the version image
+        env:
+          VAR_IMAGE_NAME: ${{ vars.WEB_IMAGE_NAME }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
-          docker buildx imagetools create --tag ${{ env.REGISTRY }}/${{ vars.WEB_IMAGE_NAME }}:latest ${{ env.REGISTRY }}/${{ vars.WEB_IMAGE_NAME }}:${{ env.VERSION }}
+          OWNER_LOWER=$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=${VAR_IMAGE_NAME:-"${OWNER_LOWER}/colanode-web"}
+          IMAGE_NAME=$(echo "$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          docker buildx imagetools create --tag "${REGISTRY}/${IMAGE_NAME}:latest" "${REGISTRY}/${IMAGE_NAME}:${VERSION}"

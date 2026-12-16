@@ -4,13 +4,13 @@ services:
     container_name: colanode_postgres
     restart: always
     environment:
-      POSTGRES_USER: colanode_user
-      POSTGRES_PASSWORD: postgrespass123
-      POSTGRES_DB: colanode_db
+      POSTGRES_USER: ${POSTGRES_USER:-colanode_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgrespass123}
+      POSTGRES_DB: ${POSTGRES_DB:-colanode_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - '5432:5432'
+      - '${POSTGRES_PORT:-5432}:5432'
     networks:
       - colanode_network
 
@@ -18,11 +18,11 @@ services:
     image: valkey/valkey:8.1
     container_name: colanode_valkey
     restart: always
-    command: ['valkey-server', '--requirepass', 'your_valkey_password']
+    command: ['valkey-server', '--requirepass', '${VALKEY_PASSWORD:-your_valkey_password}']
     volumes:
       - valkey_data:/data
     ports:
-      - '6379:6379'
+      - '${VALKEY_PORT:-6379}:6379'
     networks:
       - colanode_network
 
@@ -36,8 +36,8 @@ services:
     container_name: colanode_minio
     restart: always
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minio_password
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_password}
       MINIO_BROWSER: 'on'
       MINIO_DOMAIN: minio
       MINIO_ADDRESS: ':9000'
@@ -66,9 +66,7 @@ services:
   #     - colanode_network
 
   server:
-    build:
-      context: ../..
-      dockerfile: apps/server/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-lexaul}/colanode-server:${COLANODE_VERSION:-v0.5.1}
     container_name: colanode_server
     restart: always
     depends_on:
@@ -77,17 +75,21 @@ services:
       # - smtp # Optional
     environment:
       # ------------------------------------------------------------------
-      # Configuration Strategy
+      # Standalone Deployment (No source code required)
       # ------------------------------------------------------------------
-      # 1. Copy config.example.json -> config.json and customize domains/providers
-      # 2. Copy .env.example -> .env and fill in your secrets (never commit .env)
-      # 3. config.json references secrets via env://VAR_NAME
+      # 1. Place docker-compose.yaml, config.json (from config.example.json),
+      #    and .env (from .env.example) in the same directory.
+      # 2. Customize domains/providers in config.json and secrets in .env.
+      # 3. Run: docker compose up -d
+      #
+      # To build from local source instead, use the override file:
+      #   docker compose -f docker-compose.yaml -f docker-compose.build.yaml up -d --build
       # ------------------------------------------------------------------
       NODE_ENV: production
 
       # Required env:// secrets (default configuration references these as env://VAR)
-      POSTGRES_URL: postgres://colanode_user:postgrespass123@postgres:5432/colanode_db
-      REDIS_URL: redis://:your_valkey_password@valkey:6379/0
+      POSTGRES_URL: postgres://${POSTGRES_USER:-colanode_user}:${POSTGRES_PASSWORD:-postgrespass123}@postgres:5432/${POSTGRES_DB:-colanode_db}
+      REDIS_URL: redis://:${VALKEY_PASSWORD:-your_valkey_password}@valkey:6379/0
 
       # Mount ./config.json into /config.json to configure storage (required), reverse proxy, CORS, Google & OIDC SSO
       CONFIG: /config.json
@@ -99,7 +101,7 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
     ports:
-      - '3000:3000'
+      - '${SERVER_PORT:-3000}:3000'
     volumes:
       - server_storage:/var/lib/colanode/storage
       - ./config.json:/config.json:ro
@@ -107,13 +109,11 @@ services:
       - colanode_network
 
   web:
-    build:
-      context: ../..
-      dockerfile: apps/web/Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-lexaul}/colanode-web:${COLANODE_VERSION:-v0.5.1}
     container_name: colanode_web
     restart: always
     ports:
-      - '4000:80'
+      - '${WEB_PORT:-4000}:80'
     networks:
       - colanode_network
 

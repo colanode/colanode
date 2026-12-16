@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to publish (e.g. 0.5.1 or v0.5.1)'
+        required: true
+        default: '0.5.1'
 
 env:
   REGISTRY: ghcr.io
@@ -11,6 +17,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout repository
@@ -29,8 +38,32 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract version from tag
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
+      - name: Compute image name and tags
+        id: meta
+        env:
+          VAR_IMAGE_NAME: ${{ vars.SERVER_IMAGE_NAME }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          OWNER_LOWER=$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=${VAR_IMAGE_NAME:-"${OWNER_LOWER}/colanode-server"}
+          IMAGE_NAME=$(echo "$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')
+
+          if [ -n "$INPUT_VERSION" ]; then
+            RAW_VERSION="$INPUT_VERSION"
+          else
+            RAW_VERSION="${GITHUB_REF#refs/tags/}"
+          fi
+          VERSION="${RAW_VERSION#v}"
+
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          {
+            echo "tags<<EOF"
+            echo "${REGISTRY}/${IMAGE_NAME}:v${VERSION}"
+            echo "${REGISTRY}/${IMAGE_NAME}:${VERSION}"
+            echo "${REGISTRY}/${IMAGE_NAME}:latest"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set version and commit SHA into build.ts
         run: |
@@ -46,14 +79,16 @@ jobs:
           EOF
 
       - name: Build and push Colanode server image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ./apps/server/Dockerfile
           push: true
           platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ env.REGISTRY }}/${{ vars.SERVER_IMAGE_NAME }}:${{ env.VERSION }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.VERSION }}

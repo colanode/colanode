@@ -7,6 +7,7 @@ on:
 
 jobs:
   deploy:
+    if: github.repository == 'colanode/colanode'
     runs-on: ubuntu-latest
     name: Deploy
     steps:
