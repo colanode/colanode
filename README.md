@@ -51,6 +51,19 @@ docker compose up -d
 
 Additional options including **OIDC SSO**, **Google OAuth**, **S3/MinIO storage**, custom host ports, and version overrides are supported via [`hosting/docker/.env.example`](hosting/docker/.env.example) and [`hosting/docker/config.example.json`](hosting/docker/config.example.json).
 
+## Frequently asked
+
+### Blank page on Colanode Web
+The Web UI must be accessed over HTTPS, or via http://localhost:4000 / http://127.0.0.1:4000
+
+- **Production / LAN:** Serve the Web UI over **HTTPS** behind a reverse proxy.
+
+
+### Cannot add server (CORS error)
+Error pops up: There was an error initializing the server. Please make sure the URL is correct and the server is running.
+
+Ensure cors.origin in config.json matches the exact URL in your browser address bar (localhost and 127.0.0.1 are treated as different origins), then run docker compose restart server.
+
 ## Reference
 
 - Colanode GitHub: https://github.com/colanode/colanode
