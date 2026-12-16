@@ -1,14 +1,13 @@
 {
   "server": {
-    "url": "https://noteserver.example.com"
+    "url": "http://localhost:3000"
   },
   "web": {
-    "domain": "note.example.com",
-    "protocol": "https"
+    "domain": "localhost:4000",
+    "protocol": "http"
   },
   "cors": {
     "origin": [
-      "https://note.example.com",
       "http://localhost:4000"
     ],
     "maxAge": 7200
