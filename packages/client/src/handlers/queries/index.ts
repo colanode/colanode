@@ -33,6 +33,7 @@ import { ServerListQueryHandler } from './servers/server-list';
 import { UserListQueryHandler } from './users/user-list';
 import { UserSearchQueryHandler } from './users/user-search';
 import { WorkspaceListQueryHandler } from './workspaces/workspace-list';
+import { WorkspaceSyncStatusGetQueryHandler } from './workspaces/workspace-sync-status-get';
 
 export type QueryHandlerMap = {
   [K in keyof QueryMap]: QueryHandler<QueryMap[K]['input']>;
@@ -48,6 +49,7 @@ export const buildQueryHandlerMap = (app: AppService): QueryHandlerMap => {
     'record.field.value.count': new RecordFieldValueCountQueryHandler(app),
     'user.search': new UserSearchQueryHandler(app),
     'workspace.list': new WorkspaceListQueryHandler(app),
+    'workspace.sync.status.get': new WorkspaceSyncStatusGetQueryHandler(app),
     'user.list': new UserListQueryHandler(app),
     'emoji.list': new EmojiListQueryHandler(app),
     'emoji.get': new EmojiGetQueryHandler(app),

@@ -2,6 +2,7 @@ import { Fullscreen } from 'lucide-react';
 import { useRef } from 'react';
 
 import { SidebarMobile } from '@colanode/ui/components/layouts/sidebars/sidebar-mobile';
+import { WorkspaceSyncStatus } from '@colanode/ui/components/workspaces/workspace-sync-status';
 import {
   ScrollArea,
   ScrollBar,
@@ -58,9 +59,12 @@ export const Container = ({
               onClick={onFullscreen}
             />
           )}
-          <div className="flex-1 flex justify-between items-center">
-            <div>{type === 'full' ? breadcrumb : null}</div>
-            <div>{actions}</div>
+          <div className="flex-1 flex justify-between items-center gap-2 min-w-0">
+            <div className="min-w-0">{type === 'full' ? breadcrumb : null}</div>
+            <div className="flex items-center gap-2 shrink-0">
+              {type === 'full' && <WorkspaceSyncStatus />}
+              {actions}
+            </div>
           </div>
         </div>
         <ScrollArea ref={scrollAreaRef} className="overflow-hidden h-full">
