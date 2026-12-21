@@ -1,3 +1,4 @@
+import { HTTPError } from 'ky';
 import ms from 'ms';
 
 import { SelectLocalFile, UpdateLocalFile } from '@colanode/client/databases';
@@ -7,6 +8,7 @@ import {
   JobConcurrencyConfig,
 } from '@colanode/client/jobs';
 import { eventBus, mapLocalFile, mapNode } from '@colanode/client/lib';
+import { parseApiError } from '@colanode/client/lib/ky';
 import { AppService } from '@colanode/client/services/app-service';
 import { WorkspaceService } from '@colanode/client/services/workspaces/workspace-service';
 import { DownloadStatus, LocalFileNode } from '@colanode/client/types';
@@ -27,6 +29,7 @@ declare module '@colanode/client/jobs' {
 }
 
 const DOWNLOAD_RETRIES_LIMIT = 10;
+const DOWNLOAD_RETRY_DELAYS_MS = [15_000, 30_000, 60_000];
 
 export class LocalFileDownloadJobHandler
   implements JobHandler<LocalFileDownloadInput>
@@ -139,7 +142,37 @@ export class LocalFileDownloadJobHandler
       return {
         type: 'success',
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof HTTPError) {
+        const status = error.response.status;
+        if (status === 400 || status === 403 || status === 404) {
+          const parsed = await parseApiError(error);
+          const errorMessage =
+            parsed.message && parsed.message !== 'An unknown error occurred'
+              ? `HTTP ${status}: ${parsed.message}`
+              : `HTTP ${status}`;
+
+          await this.updateLocalFile(workspace, localFile.id, {
+            download_status: DownloadStatus.Failed,
+            download_completed_at: new Date().toISOString(),
+            download_progress: 0,
+            download_error_code: `http_${status}`,
+            download_error_message: errorMessage,
+          });
+
+          return {
+            type: 'cancel',
+          };
+        }
+      }
+
+      const errorMessage =
+        error instanceof HTTPError
+          ? `HTTP ${error.response.status}`
+          : error instanceof Error && error.message
+            ? error.message
+            : 'Network error while downloading file';
+
       const newRetries = localFile.download_retries + 1;
 
       if (newRetries >= DOWNLOAD_RETRIES_LIMIT) {
@@ -148,8 +181,7 @@ export class LocalFileDownloadJobHandler
           download_completed_at: new Date().toISOString(),
           download_progress: 0,
           download_error_code: 'file_download_failed',
-          download_error_message:
-            'Failed to download file after ' + newRetries + ' retries',
+          download_error_message: errorMessage,
         });
 
         return {
@@ -161,9 +193,16 @@ export class LocalFileDownloadJobHandler
         download_status: DownloadStatus.Pending,
         download_retries: newRetries,
         download_completed_at: null,
+        download_error_code: 'file_download_retrying',
+        download_error_message: errorMessage,
       });
 
-      return { type: 'retry', delay: ms('1 minute') };
+      const delay =
+        DOWNLOAD_RETRY_DELAYS_MS[
+          Math.min(newRetries - 1, DOWNLOAD_RETRY_DELAYS_MS.length - 1)
+        ] ?? 60_000;
+
+      return { type: 'retry', delay };
     }
   }
 

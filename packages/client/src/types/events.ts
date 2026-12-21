@@ -168,6 +168,11 @@ export type WorkspaceDeletedEvent = {
   workspace: Workspace;
 };
 
+export type WorkspaceSyncStatusUpdatedEvent = {
+  type: 'workspace.sync.status.updated';
+  workspace: WorkspaceEventData;
+};
+
 export type ServerCreatedEvent = {
   type: 'server.created';
   server: Server;
@@ -343,6 +348,7 @@ export type Event =
   | WorkspaceCreatedEvent
   | WorkspaceUpdatedEvent
   | WorkspaceDeletedEvent
+  | WorkspaceSyncStatusUpdatedEvent
   | ServerCreatedEvent
   | ServerUpdatedEvent
   | ServerDeletedEvent

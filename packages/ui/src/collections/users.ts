@@ -11,6 +11,16 @@ export const createUsersCollection = (userId: string) => {
     autoIndex: 'eager',
     sync: {
       sync({ begin, write, commit, markReady }) {
+        const knownKeys = new Set<string>();
+
+        const upsertUser = (user: User) => {
+          write({
+            type: knownKeys.has(user.id) ? 'update' : 'insert',
+            value: user,
+          });
+          knownKeys.add(user.id);
+        };
+
         window.colanode
           .executeQuery({
             type: 'user.list',
@@ -20,7 +30,7 @@ export const createUsersCollection = (userId: string) => {
             begin();
 
             for (const user of users) {
-              write({ type: 'insert', value: user });
+              upsertUser(user);
             }
 
             commit();
@@ -28,17 +38,30 @@ export const createUsersCollection = (userId: string) => {
           });
 
         const subscriptionId = window.eventBus.subscribe((event) => {
-          if (event.type === 'user.created') {
+          if (
+            event.type === 'user.created' &&
+            event.workspace.userId === userId
+          ) {
             begin();
-            write({ type: 'insert', value: event.user });
+            upsertUser(event.user);
             commit();
-          } else if (event.type === 'user.updated') {
+          } else if (
+            event.type === 'user.updated' &&
+            event.workspace.userId === userId
+          ) {
             begin();
-            write({ type: 'update', value: event.user });
+            upsertUser(event.user);
             commit();
-          } else if (event.type === 'user.deleted') {
+          } else if (
+            event.type === 'user.deleted' &&
+            event.workspace.userId === userId
+          ) {
+            if (!knownKeys.has(event.user.id)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.user });
+            knownKeys.delete(event.user.id);
             commit();
           }
         });

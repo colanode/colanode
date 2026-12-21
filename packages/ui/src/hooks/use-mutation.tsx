@@ -10,7 +10,9 @@ import {
 
 interface MutationOptions<T extends MutationInput> {
   input: T;
-  onSuccess?: (output: MutationMap[T['type']]['output']) => void;
+  onSuccess?: (
+    output: MutationMap[T['type']]['output']
+  ) => void | Promise<void>;
   onError?: (error: MutationErrorData) => void;
 }
 
@@ -23,7 +25,7 @@ export const useMutation = () => {
       try {
         const result = await window.colanode.executeMutation(options.input);
         if (result.success) {
-          options.onSuccess?.(result.output);
+          await options.onSuccess?.(result.output);
           return;
         }
 

@@ -1,3 +1,7 @@
+import { HTTPError } from 'ky';
+
+import { eventBus } from '@colanode/client/lib/event-bus';
+import { parseApiError } from '@colanode/client/lib/ky';
 import { mapMutation } from '@colanode/client/lib/mappers';
 import { WorkspaceService } from '@colanode/client/services/workspaces/workspace-service';
 import {
@@ -10,17 +14,82 @@ import {
 
 const READ_SIZE = 500;
 const BATCH_SIZE = 50;
+const RETRY_DELAYS_MS = [15_000, 30_000, 60_000];
 
 const debug = createDebugger('desktop:service:mutation');
 
+export type MutationSyncResult = {
+  shouldRetry: boolean;
+  retryDelay?: number;
+};
+
+type SendMutationsResult = {
+  hasMore: boolean;
+  networkError?: string;
+  hadRejected?: boolean;
+};
+
 export class MutationService {
   private readonly workspace: WorkspaceService;
+  private syncing = false;
+  private syncError: string | null = null;
+  private syncedAt: string | null = null;
+  private consecutiveErrors = 0;
 
   constructor(workspaceService: WorkspaceService) {
     this.workspace = workspaceService;
   }
 
-  public async scheduleSync(): Promise<void> {
+  public get isSyncing(): boolean {
+    return this.syncing;
+  }
+
+  public get lastError(): string | null {
+    return this.syncError;
+  }
+
+  public get lastSyncedAt(): string | null {
+    return this.syncedAt;
+  }
+
+  private publishStatusUpdated(): void {
+    eventBus.publish({
+      type: 'workspace.sync.status.updated',
+      workspace: {
+        workspaceId: this.workspace.workspaceId,
+        userId: this.workspace.userId,
+        accountId: this.workspace.accountId,
+      },
+    });
+  }
+
+  private getNextRetryDelay(): number {
+    const index = Math.min(
+      Math.max(this.consecutiveErrors - 1, 0),
+      RETRY_DELAYS_MS.length - 1
+    );
+    return RETRY_DELAYS_MS[index] ?? 60_000;
+  }
+
+  private async extractErrorMessage(error: unknown): Promise<string> {
+    if (error instanceof HTTPError) {
+      const parsed = await parseApiError(error);
+      if (parsed.message && parsed.message !== 'An unknown error occurred') {
+        return `HTTP ${error.response.status}: ${parsed.message}`;
+      }
+      return `HTTP ${error.response.status}`;
+    }
+
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+
+    return 'Network error while syncing changes';
+  }
+
+  public async scheduleSync(delay = 500): Promise<void> {
+    this.publishStatusUpdated();
+
     await this.workspace.account.app.jobs.addJob(
       {
         type: 'mutations.sync',
@@ -31,28 +100,97 @@ export class MutationService {
           key: `mutations.sync.${this.workspace.userId}`,
           replace: true,
         },
-        delay: 500,
+        delay,
       }
     );
   }
 
-  public async sync(): Promise<void> {
-    try {
-      let hasMutations = true;
+  public async retrySync(): Promise<void> {
+    this.syncError = null;
+    this.consecutiveErrors = 0;
+    await this.scheduleSync(0);
+  }
 
-      while (hasMutations) {
-        hasMutations = await this.sendMutations();
+  public async sync(): Promise<MutationSyncResult> {
+    this.syncing = true;
+    this.publishStatusUpdated();
+
+    try {
+      let hasMore = true;
+      let hadRejected = false;
+      let syncedAny = false;
+
+      while (hasMore) {
+        const result = await this.sendMutations();
+
+        if (result.networkError) {
+          this.syncError = result.networkError;
+          this.consecutiveErrors += 1;
+          return {
+            shouldRetry: true,
+            retryDelay: this.getNextRetryDelay(),
+          };
+        }
+
+        if (result.hadRejected) {
+          hadRejected = true;
+        }
+
+        if (result.hasMore) {
+          syncedAny = true;
+        }
+
+        hasMore = result.hasMore;
       }
 
       await this.revertInvalidMutations();
+
+      const remaining = await this.workspace.database
+        .selectFrom('mutations')
+        .select('id')
+        .limit(1)
+        .executeTakeFirst();
+
+      if (remaining) {
+        this.consecutiveErrors += 1;
+        this.syncError = hadRejected
+          ? 'Some changes were rejected by the server and will be retried'
+          : this.syncError;
+        return {
+          shouldRetry: true,
+          retryDelay: this.getNextRetryDelay(),
+        };
+      }
+
+      this.syncError = null;
+      this.consecutiveErrors = 0;
+      if (syncedAny || !this.syncedAt) {
+        this.syncedAt = new Date().toISOString();
+      }
+
+      return {
+        shouldRetry: false,
+      };
     } catch (error) {
       debug(`Error syncing mutations: ${error}`);
+      this.syncError = await this.extractErrorMessage(error);
+      this.consecutiveErrors += 1;
+      return {
+        shouldRetry: true,
+        retryDelay: this.getNextRetryDelay(),
+      };
+    } finally {
+      this.syncing = false;
+      this.publishStatusUpdated();
     }
   }
 
-  private async sendMutations(): Promise<boolean> {
+  private async sendMutations(): Promise<SendMutationsResult> {
     if (!this.workspace.account.server.isAvailable) {
-      return false;
+      return {
+        hasMore: false,
+        networkError: 'Server is currently unavailable',
+      };
     }
 
     const pendingMutations = await this.workspace.database
@@ -63,7 +201,7 @@ export class MutationService {
       .execute();
 
     if (pendingMutations.length === 0) {
-      return false;
+      return { hasMore: false };
     }
 
     const allMutations: Mutation[] = pendingMutations.map(mapMutation);
@@ -77,12 +215,18 @@ export class MutationService {
       );
     }
 
+    if (validMutations.length === 0) {
+      return { hasMore: pendingMutations.length >= READ_SIZE };
+    }
+
     debug(
       `Sending ${pendingMutations.length} local pending mutations for user ${this.workspace.userId}`
     );
 
     const totalBatches = Math.ceil(validMutations.length / BATCH_SIZE);
     let currentBatch = 1;
+    let hadRejected = false;
+    let syncedCount = 0;
 
     try {
       while (validMutations.length > 0) {
@@ -117,10 +261,14 @@ export class MutationService {
         }
 
         if (syncedMutationIds.length > 0) {
+          syncedCount += syncedMutationIds.length;
           await this.deleteMutations(syncedMutationIds, 'synced');
+          this.syncedAt = new Date().toISOString();
+          this.publishStatusUpdated();
         }
 
         if (unsyncedMutationIds.length > 0) {
+          hadRejected = true;
           await this.markMutationsAsFailed(unsyncedMutationIds);
         }
       }
@@ -129,10 +277,16 @@ export class MutationService {
         `Failed to send local pending mutations for user ${this.workspace.userId}: ${error}`
       );
 
-      return false;
+      return {
+        hasMore: false,
+        networkError: await this.extractErrorMessage(error),
+      };
     }
 
-    return pendingMutations.length > 0;
+    return {
+      hasMore: syncedCount > 0 && pendingMutations.length >= READ_SIZE,
+      hadRejected,
+    };
   }
 
   private async revertInvalidMutations(): Promise<void> {

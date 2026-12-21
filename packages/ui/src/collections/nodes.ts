@@ -19,6 +19,16 @@ export const createNodesCollection = (userId: string) => {
     sync: {
       rowUpdateMode: 'full',
       sync({ begin, write, commit, markReady }) {
+        const knownKeys = new Set<string>();
+
+        const upsertNode = (node: LocalNode) => {
+          write({
+            type: knownKeys.has(node.id) ? 'update' : 'insert',
+            value: node,
+          });
+          knownKeys.add(node.id);
+        };
+
         window.colanode
           .executeQuery({
             type: 'node.list',
@@ -35,7 +45,7 @@ export const createNodesCollection = (userId: string) => {
           .then((nodes) => {
             begin();
             for (const node of nodes) {
-              write({ type: 'insert', value: node });
+              upsertNode(node);
             }
             commit();
             markReady();
@@ -47,21 +57,25 @@ export const createNodesCollection = (userId: string) => {
             event.workspace.userId === userId
           ) {
             begin();
-            write({ type: 'insert', value: event.node });
+            upsertNode(event.node);
             commit();
           } else if (
             event.type === 'node.updated' &&
             event.workspace.userId === userId
           ) {
             begin();
-            write({ type: 'update', value: event.node });
+            upsertNode(event.node);
             commit();
           } else if (
             event.type === 'node.deleted' &&
             event.workspace.userId === userId
           ) {
+            if (!knownKeys.has(event.node.id)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.node });
+            knownKeys.delete(event.node.id);
             commit();
           }
         });
@@ -81,7 +95,7 @@ export const createNodesCollection = (userId: string) => {
 
             begin();
             for (const node of nodes) {
-              write({ type: 'insert', value: node });
+              upsertNode(node);
             }
             commit();
           },

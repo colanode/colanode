@@ -39,6 +39,7 @@ declare module '@colanode/client/jobs' {
 }
 
 const UPLOAD_RETRIES_LIMIT = 10;
+const UPLOAD_RETRY_DELAYS_MS = [15_000, 30_000, 60_000];
 
 export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
   private readonly app: AppService;
@@ -117,9 +118,13 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
     localFile: SelectLocalFile
   ): Promise<JobOutput> {
     try {
+      workspace.files.markUploadProgress(upload.file_id);
+
       await this.updateUpload(workspace, upload.file_id, {
         status: UploadStatus.Uploading,
         started_at: new Date().toISOString(),
+        error_code: null,
+        error_message: null,
       });
 
       const updateUpload = async (values: UpdateUpload) => {
@@ -133,13 +138,7 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
         const tusUpload = new Upload(fileStream, {
           endpoint: `${account.server.httpBaseUrl}/v1/workspaces/${workspace.workspaceId}/files/${file.id}/tus`,
           chunkSize: FILE_UPLOAD_PART_SIZE,
-          retryDelays: [
-            0,
-            ms('3 seconds'),
-            ms('5 seconds'),
-            ms('10 seconds'),
-            ms('20 seconds'),
-          ],
+          retryDelays: [0, ms('3 seconds'), ms('5 seconds'), ms('10 seconds')],
           metadata: {
             filename: file.name,
             contentType: file.mimeType,
@@ -151,29 +150,16 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
             [ApiHeader.ClientVersion]: build.version,
           },
           onError: function (error) {
-            updateUpload({
-              status: UploadStatus.Failed,
-              completed_at: new Date().toISOString(),
-              progress: 0,
-              error_code: 'file_upload_failed',
-              error_message: error.message,
-            });
             reject(error);
           },
           onProgress: function (bytesUploaded, bytesTotal) {
+            workspace.files.markUploadProgress(upload.file_id);
             const percentage = calculatePercentage(bytesUploaded, bytesTotal);
             updateUpload({
               progress: percentage,
             });
           },
           onSuccess: function () {
-            updateUpload({
-              status: UploadStatus.Completed,
-              progress: 100,
-              completed_at: new Date().toISOString(),
-              error_code: null,
-              error_message: null,
-            });
             resolve();
           },
         });
@@ -188,6 +174,8 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
         });
       });
 
+      workspace.files.clearUploadProgress(upload.file_id);
+
       await this.updateUpload(workspace, upload.file_id, {
         status: UploadStatus.Completed,
         progress: 100,
@@ -199,7 +187,55 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
       return {
         type: 'success',
       };
-    } catch {
+    } catch (error) {
+      const tusResponse = (
+        error as {
+          originalResponse?: {
+            getStatus?: () => number;
+            getBody?: () => string;
+          };
+        }
+      )?.originalResponse;
+      const status = tusResponse?.getStatus?.();
+      const body = tusResponse?.getBody?.() ?? '';
+
+      if (status === 400 && body.includes('file_already_uploaded')) {
+        workspace.files.clearUploadProgress(upload.file_id);
+        await this.updateUpload(workspace, upload.file_id, {
+          status: UploadStatus.Completed,
+          progress: 100,
+          completed_at: new Date().toISOString(),
+          error_code: null,
+          error_message: null,
+        });
+
+        return {
+          type: 'success',
+        };
+      }
+
+      const errorMessage =
+        error instanceof Error && error.message
+          ? error.message
+          : status
+            ? `HTTP ${status}`
+            : 'Failed to upload file';
+
+      if (status === 403 || status === 404 || status === 413) {
+        workspace.files.clearUploadProgress(upload.file_id);
+        await this.updateUpload(workspace, upload.file_id, {
+          status: UploadStatus.Failed,
+          completed_at: new Date().toISOString(),
+          progress: 0,
+          error_code: 'file_upload_rejected',
+          error_message: `HTTP ${status}: ${errorMessage}`,
+        });
+
+        return {
+          type: 'cancel',
+        };
+      }
+
       const newRetries = upload.retries + 1;
 
       if (newRetries >= UPLOAD_RETRIES_LIMIT) {
@@ -208,8 +244,7 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
           completed_at: new Date().toISOString(),
           progress: 0,
           error_code: 'file_upload_failed',
-          error_message:
-            'Failed to upload file after ' + newRetries + ' retries',
+          error_message: errorMessage,
         });
 
         return {
@@ -221,13 +256,18 @@ export class FileUploadJobHandler implements JobHandler<FileUploadInput> {
         status: UploadStatus.Pending,
         retries: newRetries,
         started_at: new Date().toISOString(),
-        error_code: null,
-        error_message: null,
+        error_code: 'file_upload_retrying',
+        error_message: errorMessage,
       });
+
+      const delay =
+        UPLOAD_RETRY_DELAYS_MS[
+          Math.min(newRetries - 1, UPLOAD_RETRY_DELAYS_MS.length - 1)
+        ] ?? 60_000;
 
       return {
         type: 'retry',
-        delay: ms('1 minute'),
+        delay,
       };
     }
   }

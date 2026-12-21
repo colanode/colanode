@@ -54,7 +54,14 @@ export class MutationsSyncJobHandler implements JobHandler<MutationsSyncInput> {
       };
     }
 
-    await workspace.mutations.sync();
+    const result = await workspace.mutations.sync();
+    if (result.shouldRetry) {
+      return {
+        type: 'retry',
+        delay: result.retryDelay ?? ms('15 seconds'),
+      };
+    }
+
     return {
       type: 'success',
     };

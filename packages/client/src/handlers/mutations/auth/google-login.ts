@@ -32,17 +32,25 @@ export class GoogleLoginMutationHandler
         code: input.code,
       };
 
+      const tStart = performance.now();
       const response = await this.app.client
         .post(`${server.httpBaseUrl}/v1/auth/google/login`, {
           json: body,
         })
         .json<LoginOutput>();
+      const tApi = performance.now();
+      console.info(
+        `[LoginTiming] google.login API: ${Math.round(tApi - tStart)}ms`
+      );
 
       if (response.type === 'verify') {
         return response;
       }
 
       await this.handleLoginSuccess(response, server);
+      console.info(
+        `[LoginTiming] google.login total: ${Math.round(performance.now() - tStart)}ms`
+      );
 
       return response;
     } catch (error) {

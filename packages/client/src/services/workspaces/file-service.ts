@@ -37,6 +37,7 @@ export class FileService {
   private readonly app: AppService;
   private readonly workspace: WorkspaceService;
   private readonly filesDir: string;
+  private readonly lastUploadProgressAt = new Map<string, string>();
 
   constructor(workspace: WorkspaceService) {
     this.app = workspace.account.app;
@@ -44,6 +45,33 @@ export class FileService {
     this.filesDir = this.workspace.account.app.path.workspaceFiles(
       this.workspace.userId
     );
+  }
+
+  public buildDownloadJobDedupKey(fileId: string): string {
+    return `local.file.download.${this.workspace.userId}.${fileId}`;
+  }
+
+  public buildUploadJobDedupKey(fileId: string): string {
+    return `file.upload.${this.workspace.userId}.${fileId}`;
+  }
+
+  public markUploadProgress(fileId: string): void {
+    this.lastUploadProgressAt.set(fileId, new Date().toISOString());
+  }
+
+  public clearUploadProgress(fileId: string): void {
+    this.lastUploadProgressAt.delete(fileId);
+  }
+
+  public getLastUploadProgressAt(fileIds: string[]): string | null {
+    let latest: string | null = null;
+    for (const fileId of fileIds) {
+      const ts = this.lastUploadProgressAt.get(fileId);
+      if (ts && (!latest || ts > latest)) {
+        latest = ts;
+      }
+    }
+    return latest;
   }
 
   public async init(): Promise<void> {
@@ -61,6 +89,70 @@ export class FileService {
       })
       .where('status', '=', DownloadStatus.Downloading)
       .execute();
+
+    // Recover interrupted local file preview downloads on app start
+    const interruptedLocalFiles = await this.workspace.database
+      .updateTable('local_files')
+      .returningAll()
+      .set({
+        download_status: DownloadStatus.Pending,
+        download_progress: 0,
+        download_completed_at: null,
+        download_error_code: null,
+        download_error_message: null,
+      })
+      .where('download_status', '=', DownloadStatus.Downloading)
+      .execute();
+
+    for (const localFile of interruptedLocalFiles) {
+      await this.app.jobs.addJob(
+        {
+          type: 'local.file.download',
+          userId: this.workspace.userId,
+          fileId: localFile.id,
+        },
+        {
+          deduplication: {
+            key: this.buildDownloadJobDedupKey(localFile.id),
+            replace: true,
+          },
+        }
+      );
+    }
+
+    // Recover interrupted uploads on app start
+    await this.workspace.database
+      .updateTable('uploads')
+      .set({
+        status: UploadStatus.Pending,
+        started_at: null,
+      })
+      .where('status', '=', UploadStatus.Uploading)
+      .execute();
+
+    const pendingUploads = await this.workspace.database
+      .selectFrom('uploads')
+      .select(['file_id'])
+      .where('status', '=', UploadStatus.Pending)
+      .execute();
+
+    for (const upload of pendingUploads) {
+      this.markUploadProgress(upload.file_id);
+      await this.app.jobs.addJob(
+        {
+          type: 'file.upload',
+          userId: this.workspace.userId,
+          fileId: upload.file_id,
+        },
+        {
+          deduplication: {
+            key: this.buildUploadJobDedupKey(upload.file_id),
+            replace: true,
+          },
+          delay: ms('1 second'),
+        }
+      );
+    }
   }
 
   public async createFile(
@@ -196,6 +288,7 @@ export class FileService {
       upload: mapUpload(createdUpload),
     });
 
+    this.markUploadProgress(fileId);
     this.app.jobs.addJob(
       {
         type: 'file.upload',
@@ -203,6 +296,10 @@ export class FileService {
         fileId: fileId,
       },
       {
+        deduplication: {
+          key: this.buildUploadJobDedupKey(fileId),
+          replace: true,
+        },
         delay: ms('2 seconds'),
       }
     );
@@ -242,8 +339,40 @@ export class FileService {
       .where('id', '=', fileId)
       .executeTakeFirst();
 
+    const file = mapNode(node) as LocalFileNode;
+
     if (updatedLocalFile) {
       const url = await this.app.fs.url(updatedLocalFile.path);
+
+      if (
+        autoDownload &&
+        updatedLocalFile.download_status === DownloadStatus.Completed &&
+        !url &&
+        file.status === FileStatus.Ready
+      ) {
+        return this.retryLocalFile(fileId);
+      }
+
+      if (
+        autoDownload &&
+        updatedLocalFile.download_status === DownloadStatus.Pending &&
+        file.status === FileStatus.Ready
+      ) {
+        await this.app.jobs.addJob(
+          {
+            type: 'local.file.download',
+            userId: this.workspace.userId,
+            fileId: fileId,
+          },
+          {
+            deduplication: {
+              key: this.buildDownloadJobDedupKey(fileId),
+              replace: false,
+            },
+          }
+        );
+      }
+
       return mapLocalFile(updatedLocalFile, url);
     }
 
@@ -251,7 +380,6 @@ export class FileService {
       return null;
     }
 
-    const file = mapNode(node) as LocalFileNode;
     const now = new Date().toISOString();
     const createdLocalFile = await this.workspace.database
       .insertInto('local_files')
@@ -276,11 +404,19 @@ export class FileService {
       return null;
     }
 
-    await this.app.jobs.addJob({
-      type: 'local.file.download',
-      userId: this.workspace.userId,
-      fileId: fileId,
-    });
+    await this.app.jobs.addJob(
+      {
+        type: 'local.file.download',
+        userId: this.workspace.userId,
+        fileId: fileId,
+      },
+      {
+        deduplication: {
+          key: this.buildDownloadJobDedupKey(fileId),
+          replace: false,
+        },
+      }
+    );
 
     const localFile = mapLocalFile(createdLocalFile, null);
     eventBus.publish({
@@ -294,6 +430,191 @@ export class FileService {
     });
 
     return localFile;
+  }
+
+  public async retryLocalFile(fileId: string): Promise<LocalFile | null> {
+    const node = await this.workspace.database
+      .selectFrom('nodes')
+      .selectAll()
+      .where('id', '=', fileId)
+      .executeTakeFirst();
+
+    if (!node) {
+      return null;
+    }
+
+    const mappedNode = mapNode(node);
+    if (mappedNode.type !== 'file') {
+      return null;
+    }
+
+    const file = mappedNode as LocalFileNode;
+    if (file.status !== FileStatus.Ready) {
+      return null;
+    }
+
+    const filePath = this.buildFilePath(fileId, file.extension);
+    try {
+      await this.app.fs.delete(filePath);
+    } catch {
+      // ignore if file does not exist in local storage
+    }
+
+    const now = new Date().toISOString();
+    const existing = await this.workspace.database
+      .updateTable('local_files')
+      .returningAll()
+      .set({
+        version: file.version,
+        path: filePath,
+        opened_at: now,
+        download_status: DownloadStatus.Pending,
+        download_progress: 0,
+        download_retries: 0,
+        download_completed_at: null,
+        download_error_code: null,
+        download_error_message: null,
+      })
+      .where('id', '=', fileId)
+      .executeTakeFirst();
+
+    let row = existing;
+    let isNew = false;
+
+    if (!row) {
+      row = await this.workspace.database
+        .insertInto('local_files')
+        .returningAll()
+        .values({
+          id: fileId,
+          version: file.version,
+          created_at: now,
+          path: filePath,
+          opened_at: now,
+          download_status: DownloadStatus.Pending,
+          download_progress: 0,
+          download_retries: 0,
+          download_completed_at: null,
+          download_error_code: null,
+          download_error_message: null,
+        })
+        .onConflict((oc) =>
+          oc.column('id').doUpdateSet({
+            version: file.version,
+            path: filePath,
+            opened_at: now,
+            download_status: DownloadStatus.Pending,
+            download_progress: 0,
+            download_retries: 0,
+            download_completed_at: null,
+            download_error_code: null,
+            download_error_message: null,
+          })
+        )
+        .executeTakeFirst();
+      isNew = true;
+    }
+
+    if (!row) {
+      return null;
+    }
+
+    const localFile = mapLocalFile(row, null);
+    eventBus.publish({
+      type: isNew ? 'local.file.created' : 'local.file.updated',
+      workspace: {
+        workspaceId: this.workspace.workspaceId,
+        userId: this.workspace.userId,
+        accountId: this.workspace.accountId,
+      },
+      localFile,
+    });
+
+    await this.app.jobs.addJob(
+      {
+        type: 'local.file.download',
+        userId: this.workspace.userId,
+        fileId,
+      },
+      {
+        deduplication: {
+          key: this.buildDownloadJobDedupKey(fileId),
+          replace: true,
+        },
+      }
+    );
+
+    return localFile;
+  }
+
+  public async retryPendingUploads(
+    includePermanentFailed = true
+  ): Promise<number> {
+    const uploads = await this.workspace.database
+      .selectFrom('uploads')
+      .selectAll()
+      .where('status', '!=', UploadStatus.Completed)
+      .execute();
+
+    let count = 0;
+
+    for (const upload of uploads) {
+      if (
+        !includePermanentFailed &&
+        upload.status === UploadStatus.Failed &&
+        upload.error_code === 'file_upload_rejected'
+      ) {
+        continue;
+      }
+
+      const updatedUpload = await this.workspace.database
+        .updateTable('uploads')
+        .returningAll()
+        .set({
+          status: UploadStatus.Pending,
+          retries: 0,
+          started_at: null,
+          completed_at: null,
+          error_code: null,
+          error_message: null,
+        })
+        .where('file_id', '=', upload.file_id)
+        .executeTakeFirst();
+
+      if (!updatedUpload) {
+        continue;
+      }
+
+      this.markUploadProgress(upload.file_id);
+
+      eventBus.publish({
+        type: 'upload.updated',
+        workspace: {
+          workspaceId: this.workspace.workspaceId,
+          userId: this.workspace.userId,
+          accountId: this.workspace.accountId,
+        },
+        upload: mapUpload(updatedUpload),
+      });
+
+      await this.app.jobs.addJob(
+        {
+          type: 'file.upload',
+          userId: this.workspace.userId,
+          fileId: upload.file_id,
+        },
+        {
+          deduplication: {
+            key: this.buildUploadJobDedupKey(upload.file_id),
+            replace: true,
+          },
+        }
+      );
+
+      count += 1;
+    }
+
+    return count;
   }
 
   public async initManualDownload(

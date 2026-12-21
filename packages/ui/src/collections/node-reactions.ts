@@ -25,6 +25,24 @@ export const createNodeReactionsCollection = (userId: string) => {
     },
     sync: {
       sync({ begin, write, commit }) {
+        const knownKeys = new Set<string>();
+
+        const getReactionKey = (nodeReaction: NodeReaction) =>
+          buildNodeReactionKey(
+            nodeReaction.nodeId,
+            nodeReaction.collaboratorId,
+            nodeReaction.reaction
+          );
+
+        const upsertReaction = (nodeReaction: NodeReaction) => {
+          const key = getReactionKey(nodeReaction);
+          write({
+            type: knownKeys.has(key) ? 'update' : 'insert',
+            value: nodeReaction,
+          });
+          knownKeys.add(key);
+        };
+
         const subscriptionId = window.eventBus.subscribe((event) => {
           if (
             event.type === 'node.reaction.created' &&
@@ -32,15 +50,20 @@ export const createNodeReactionsCollection = (userId: string) => {
             loadedNodeIds.has(event.nodeReaction.nodeId)
           ) {
             begin();
-            write({ type: 'insert', value: event.nodeReaction });
+            upsertReaction(event.nodeReaction);
             commit();
           } else if (
             event.type === 'node.reaction.deleted' &&
             event.workspace.userId === userId &&
             loadedNodeIds.has(event.nodeReaction.nodeId)
           ) {
+            const key = getReactionKey(event.nodeReaction);
+            if (!knownKeys.has(key)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.nodeReaction });
+            knownKeys.delete(key);
             commit();
           }
         });
@@ -73,7 +96,7 @@ export const createNodeReactionsCollection = (userId: string) => {
                 .then((nodeReactions) => {
                   begin();
                   for (const nodeReaction of nodeReactions) {
-                    write({ type: 'insert', value: nodeReaction });
+                    upsertReaction(nodeReaction);
                   }
                   commit();
                   resolve();
