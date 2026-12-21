@@ -16,6 +16,7 @@ export abstract class AuthMutationHandlerBase {
     login: LoginSuccessOutput,
     server: ServerService
   ): Promise<void> {
+    const tStart = performance.now();
     const { createdAccount, createdWorkspaces } = await this.app.database
       .transaction()
       .execute(async (trx) => {
@@ -80,20 +81,68 @@ export abstract class AuthMutationHandlerBase {
         return { createdAccount, createdWorkspaces };
       });
 
+    const tDb = performance.now();
+    console.info(
+      `[LoginTiming] handleLoginSuccess DB tx: ${Math.round(tDb - tStart)}ms (${createdWorkspaces.length} workspaces)`
+    );
+
     const account = mapAccount(createdAccount);
     await this.app.initAccount(account);
+    const tAccount = performance.now();
+    console.info(
+      `[LoginTiming] handleLoginSuccess initAccount: ${Math.round(tAccount - tDb)}ms`
+    );
 
     eventBus.publish({
       type: 'account.created',
       account: account,
     });
 
-    for (const createdWorkspace of createdWorkspaces) {
-      await this.app.initWorkspace(createdWorkspace);
+    const [firstWorkspace, ...remainingWorkspaces] = createdWorkspaces;
+    if (firstWorkspace) {
+      const tWs0 = performance.now();
+      await this.app.initWorkspace(firstWorkspace);
+      console.info(
+        `[LoginTiming] handleLoginSuccess initWorkspace[0] (${firstWorkspace.name}): ${Math.round(performance.now() - tWs0)}ms`
+      );
       eventBus.publish({
         type: 'workspace.created',
-        workspace: mapWorkspace(createdWorkspace),
+        workspace: mapWorkspace(firstWorkspace),
       });
+    }
+
+    if (remainingWorkspaces.length > 0) {
+      void (async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        for (let i = 0; i < remainingWorkspaces.length; i++) {
+          const workspace = remainingWorkspaces[i]!;
+          if (!this.app.getAccount(account.id)) {
+            console.info(
+              `[LoginTiming] skipping background initWorkspace[${i + 1}] (${workspace.name}): account logged out`
+            );
+            return;
+          }
+
+          try {
+            const tWs = performance.now();
+            await this.app.initWorkspace(workspace);
+            console.info(
+              `[LoginTiming] background initWorkspace[${i + 1}] (${workspace.name}): ${Math.round(performance.now() - tWs)}ms`
+            );
+            if (this.app.getAccount(account.id)) {
+              eventBus.publish({
+                type: 'workspace.created',
+                workspace: mapWorkspace(workspace),
+              });
+            }
+          } catch (error) {
+            console.error(
+              `Failed to initialize background workspace ${workspace.workspace_id}:`,
+              error
+            );
+          }
+        }
+      })();
     }
   }
 }

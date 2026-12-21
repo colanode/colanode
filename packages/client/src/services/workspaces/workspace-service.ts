@@ -101,11 +101,17 @@ export class WorkspaceService {
   }
 
   public async init() {
+    const t0 = performance.now();
     await this.migrate();
+    const tMigrate = performance.now();
     await this.collaborations.init();
+    const tCollab = performance.now();
     await this.synchronizer.init();
+    const tSync = performance.now();
     await this.radar.init();
+    const tRadar = performance.now();
     await this.files.init();
+    const tFiles = performance.now();
 
     const pendingMutation = await this.database
       .selectFrom('mutations')
@@ -130,6 +136,10 @@ export class WorkspaceService {
           replace: true,
         },
       }
+    );
+    const tEnd = performance.now();
+    console.info(
+      `[LoginTiming] workspace.init (${this.workspace.name}): total=${Math.round(tEnd - t0)}ms migrate=${Math.round(tMigrate - t0)}ms collab=${Math.round(tCollab - tMigrate)}ms sync=${Math.round(tSync - tCollab)}ms radar=${Math.round(tRadar - tSync)}ms files=${Math.round(tFiles - tRadar)}ms jobs=${Math.round(tEnd - tFiles)}ms`
     );
 
     if (!this.eventSubscriptionId) {

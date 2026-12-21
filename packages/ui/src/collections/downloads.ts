@@ -11,6 +11,16 @@ export const createDownloadsCollection = (userId: string) => {
     autoIndex: 'eager',
     sync: {
       sync({ begin, write, commit, markReady }) {
+        const knownKeys = new Set<string>();
+
+        const upsertDownload = (download: Download) => {
+          write({
+            type: knownKeys.has(download.id) ? 'update' : 'insert',
+            value: download,
+          });
+          knownKeys.add(download.id);
+        };
+
         window.colanode
           .executeQuery({
             type: 'download.list',
@@ -20,7 +30,7 @@ export const createDownloadsCollection = (userId: string) => {
             begin();
 
             for (const download of downloads) {
-              write({ type: 'insert', value: download });
+              upsertDownload(download);
             }
 
             commit();
@@ -28,17 +38,30 @@ export const createDownloadsCollection = (userId: string) => {
           });
 
         const subscriptionId = window.eventBus.subscribe((event) => {
-          if (event.type === 'download.created') {
+          if (
+            event.type === 'download.created' &&
+            event.workspace.userId === userId
+          ) {
             begin();
-            write({ type: 'insert', value: event.download });
+            upsertDownload(event.download);
             commit();
-          } else if (event.type === 'download.updated') {
+          } else if (
+            event.type === 'download.updated' &&
+            event.workspace.userId === userId
+          ) {
             begin();
-            write({ type: 'update', value: event.download });
+            upsertDownload(event.download);
             commit();
-          } else if (event.type === 'download.deleted') {
+          } else if (
+            event.type === 'download.deleted' &&
+            event.workspace.userId === userId
+          ) {
+            if (!knownKeys.has(event.download.id)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.download });
+            knownKeys.delete(event.download.id);
             commit();
           }
         });

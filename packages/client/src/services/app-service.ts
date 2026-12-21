@@ -38,6 +38,10 @@ export class AppService {
   private readonly servers: Map<string, ServerService> = new Map();
   private readonly accounts: Map<string, AccountService> = new Map();
   private readonly workspaces: Map<string, WorkspaceService> = new Map();
+  private readonly initializingWorkspaces: Map<
+    string,
+    Promise<WorkspaceService>
+  > = new Map();
   private readonly eventSubscriptionId: string;
 
   public readonly meta: AppMeta;
@@ -252,19 +256,38 @@ export class AppService {
       return this.workspaces.get(workspace.user_id)!;
     }
 
+    const existingInit = this.initializingWorkspaces.get(workspace.user_id);
+    if (existingInit) {
+      return existingInit;
+    }
+
     const account = this.accounts.get(workspace.account_id);
     if (!account) {
       throw new Error('Account not found');
     }
 
-    const workspaceService = new WorkspaceService(
-      mapWorkspace(workspace),
-      account
-    );
-    await workspaceService.init();
+    const initPromise = (async () => {
+      const workspaceService = new WorkspaceService(
+        mapWorkspace(workspace),
+        account
+      );
+      await workspaceService.init();
 
-    this.workspaces.set(workspace.user_id, workspaceService);
-    return workspaceService;
+      if (!this.accounts.has(workspace.account_id)) {
+        await workspaceService.delete();
+        throw new Error('Account was removed during workspace initialization');
+      }
+
+      this.workspaces.set(workspace.user_id, workspaceService);
+      return workspaceService;
+    })();
+
+    this.initializingWorkspaces.set(workspace.user_id, initPromise);
+    try {
+      return await initPromise;
+    } finally {
+      this.initializingWorkspaces.delete(workspace.user_id);
+    }
   }
 
   public async createServer(url: URL): Promise<ServerService | null> {

@@ -45,9 +45,13 @@ export const Login = () => {
 
     const firstWorkspace = workspaces[0]!;
     const userId = firstWorkspace.user.id;
+    const tNavStart = performance.now();
 
     for (let attempt = 0; attempt < 40; attempt++) {
       if (collections.workspaces.has(userId)) {
+        console.info(
+          `[LoginTiming] navigateToLoginWorkspace (SPA): ${Math.round(performance.now() - tNavStart)}ms (attempt ${attempt})`
+        );
         navigate({
           to: '/workspace/$userId',
           params: { userId },
@@ -58,6 +62,9 @@ export const Login = () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
 
+    console.info(
+      `[LoginTiming] navigateToLoginWorkspace (reload fallback): ${Math.round(performance.now() - tNavStart)}ms`
+    );
     window.location.assign(`/${firstWorkspace.id}`);
   };
 
@@ -127,9 +134,15 @@ export const Login = () => {
     if (isEmailLoginPending || isEmailVerifyPending) return;
     if (state.type !== 'login') return;
 
+    const tClick = performance.now();
+    console.info('[LoginTiming] handleGoogleLogin start');
+
     mutateGoogleLogin({
       input: { type: 'google.login', code, server: auth.server.domain },
       async onSuccess(output) {
+        console.info(
+          `[LoginTiming] google.login mutation resolved: ${Math.round(performance.now() - tClick)}ms`
+        );
         if (output.type === 'success') {
           await navigateToLoginWorkspace(output.workspaces);
         } else if (output.type === 'verify') {
@@ -141,6 +154,10 @@ export const Login = () => {
         }
       },
       onError(error) {
+        console.info(
+          `[LoginTiming] google.login mutation error after ${Math.round(performance.now() - tClick)}ms:`,
+          error.message
+        );
         toast.error(error.message);
       },
     });

@@ -11,6 +11,16 @@ export const createUploadsCollection = (userId: string) => {
     autoIndex: 'eager',
     sync: {
       sync({ begin, write, commit, markReady }) {
+        const knownKeys = new Set<string>();
+
+        const upsertUpload = (upload: Upload) => {
+          write({
+            type: knownKeys.has(upload.fileId) ? 'update' : 'insert',
+            value: upload,
+          });
+          knownKeys.add(upload.fileId);
+        };
+
         window.colanode
           .executeQuery({
             type: 'upload.list',
@@ -20,7 +30,7 @@ export const createUploadsCollection = (userId: string) => {
             begin();
 
             for (const upload of uploads) {
-              write({ type: 'insert', value: upload });
+              upsertUpload(upload);
             }
 
             commit();
@@ -28,17 +38,30 @@ export const createUploadsCollection = (userId: string) => {
           });
 
         const subscriptionId = window.eventBus.subscribe((event) => {
-          if (event.type === 'upload.created') {
+          if (
+            event.type === 'upload.created' &&
+            event.workspace.userId === userId
+          ) {
             begin();
-            write({ type: 'insert', value: event.upload });
+            upsertUpload(event.upload);
             commit();
-          } else if (event.type === 'upload.updated') {
+          } else if (
+            event.type === 'upload.updated' &&
+            event.workspace.userId === userId
+          ) {
             begin();
-            write({ type: 'update', value: event.upload });
+            upsertUpload(event.upload);
             commit();
-          } else if (event.type === 'upload.deleted') {
+          } else if (
+            event.type === 'upload.deleted' &&
+            event.workspace.userId === userId
+          ) {
+            if (!knownKeys.has(event.upload.fileId)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.upload });
+            knownKeys.delete(event.upload.fileId);
             commit();
           }
         });
