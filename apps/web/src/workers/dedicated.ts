@@ -2,6 +2,7 @@ import * as Comlink from 'comlink';
 
 import { eventBus } from '@colanode/client/lib';
 import {
+  MutationErrorCode,
   MutationInput,
   MutationResult,
   TempFileCreateMutationInput,
@@ -98,24 +99,30 @@ navigator.locks.request('colanode', async () => {
       continue;
     }
 
-    if (promise.type === 'init') {
-      promise.resolve(appInitOutput);
-    } else if (promise.type === 'query') {
-      const result = await app.mediator.executeQuery(promise.input);
-      promise.resolve(result);
-    } else if (promise.type === 'query_and_subscribe') {
-      const result = await app.mediator.executeQueryAndSubscribe(
-        promise.key,
-        promise.windowId,
-        promise.input
+    try {
+      if (promise.type === 'init') {
+        promise.resolve(appInitOutput);
+      } else if (promise.type === 'query') {
+        const result = await app.mediator.executeQuery(promise.input);
+        promise.resolve(result);
+      } else if (promise.type === 'query_and_subscribe') {
+        const result = await app.mediator.executeQueryAndSubscribe(
+          promise.key,
+          promise.windowId,
+          promise.input
+        );
+        promise.resolve(result);
+      } else if (promise.type === 'mutation') {
+        const result = await app.mediator.executeMutation(promise.input);
+        promise.resolve(result);
+      }
+    } catch (error) {
+      promise.reject(
+        error instanceof Error ? error.message : 'Worker request failed'
       );
-      promise.resolve(result);
-    } else if (promise.type === 'mutation') {
-      const result = await app.mediator.executeMutation(promise.input);
-      promise.resolve(result);
+    } finally {
+      pendingPromises.delete(id);
     }
-
-    pendingPromises.delete(id);
   }
 
   eventBus.subscribe((event) => {
@@ -154,42 +161,67 @@ const handleMessage = async (message: BroadcastMessage) => {
       return;
     }
 
-    const result = await app.mediator.executeMutation(message.input);
-    broadcastMessage({
-      type: 'mutation_result',
-      mutationId: message.mutationId,
-      result,
-    });
+    try {
+      const result = await app.mediator.executeMutation(message.input);
+      broadcastMessage({
+        type: 'mutation_result',
+        mutationId: message.mutationId,
+        result,
+      });
+    } catch (error) {
+      broadcastMessage({
+        type: 'mutation_result',
+        mutationId: message.mutationId,
+        result: {
+          success: false,
+          error: {
+            code: MutationErrorCode.Unknown,
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Something went wrong trying to execute the mutation.',
+          },
+        },
+      });
+    }
   } else if (message.type === 'query') {
     if (!app) {
       return;
     }
 
-    const result = await app.mediator.executeQuery(message.input);
+    try {
+      const result = await app.mediator.executeQuery(message.input);
 
-    broadcastMessage({
-      type: 'query_result',
-      queryId: message.queryId,
-      result,
-    });
+      broadcastMessage({
+        type: 'query_result',
+        queryId: message.queryId,
+        result,
+      });
+    } catch (error) {
+      console.error('Broadcast query error:', error);
+    }
   } else if (message.type === 'query_and_subscribe') {
     if (!app) {
       return;
     }
 
-    const result = await app.mediator.executeQueryAndSubscribe(
-      message.key,
-      message.windowId,
-      message.input
-    );
+    try {
+      const result = await app.mediator.executeQueryAndSubscribe(
+        message.key,
+        message.windowId,
+        message.input
+      );
 
-    broadcastMessage({
-      type: 'query_and_subscribe_result',
-      queryId: message.queryId,
-      key: message.key,
-      windowId: message.windowId,
-      result,
-    });
+      broadcastMessage({
+        type: 'query_and_subscribe_result',
+        queryId: message.queryId,
+        key: message.key,
+        windowId: message.windowId,
+        result,
+      });
+    } catch (error) {
+      console.error('Broadcast query_and_subscribe error:', error);
+    }
   } else if (message.type === 'query_unsubscribe') {
     if (!app) {
       return;
@@ -285,12 +317,32 @@ const api: ColanodeWorkerApi = {
 
       const promise = new Promise<MutationResult<MutationInput>>(
         (resolve, reject) => {
+          const timeoutId = setTimeout(() => {
+            if (pendingPromises.has(mutationId)) {
+              pendingPromises.delete(mutationId);
+              resolve({
+                success: false,
+                error: {
+                  code: MutationErrorCode.Unknown,
+                  message:
+                    'Request timed out waiting for the active tab. Please reload and try again.',
+                },
+              });
+            }
+          }, 45_000);
+
           pendingPromises.set(mutationId, {
             type: 'mutation',
             mutationId,
             input,
-            resolve,
-            reject,
+            resolve: (result) => {
+              clearTimeout(timeoutId);
+              resolve(result);
+            },
+            reject: (error) => {
+              clearTimeout(timeoutId);
+              reject(error);
+            },
           });
         }
       );

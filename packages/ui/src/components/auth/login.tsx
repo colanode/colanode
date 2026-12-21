@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { LoginOutput } from '@colanode/core';
+import { collections } from '@colanode/ui/collections';
 import { LoginForm } from '@colanode/ui/components/auth/email-login-form';
 import { EmailVerifyForm } from '@colanode/ui/components/auth/email-verify-form';
 import { GoogleLogin } from '@colanode/ui/components/auth/google-login';
@@ -34,6 +35,32 @@ export const Login = () => {
   const { mutate: mutateGoogleLogin, isPending: isGoogleLoginPending } =
     useMutation();
 
+  const navigateToLoginWorkspace = async (
+    workspaces: Array<{ id: string; user: { id: string } }>
+  ) => {
+    if (workspaces.length === 0) {
+      navigate({ to: '/create' });
+      return;
+    }
+
+    const firstWorkspace = workspaces[0]!;
+    const userId = firstWorkspace.user.id;
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (collections.workspaces.has(userId)) {
+        navigate({
+          to: '/workspace/$userId',
+          params: { userId },
+        });
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    window.location.assign(`/${firstWorkspace.id}`);
+  };
+
   const handleLoginSubmit = async (values: {
     email: string;
     password: string;
@@ -49,16 +76,9 @@ export const Login = () => {
         password: values.password,
         server: auth.server.domain,
       },
-      onSuccess(output) {
+      async onSuccess(output) {
         if (output.type === 'success') {
-          if (output.workspaces.length > 0) {
-            navigate({
-              to: '/workspace/$userId',
-              params: { userId: output.workspaces[0]!.user.id },
-            });
-          } else {
-            navigate({ to: '/create' });
-          }
+          await navigateToLoginWorkspace(output.workspaces);
         } else if (output.type === 'verify') {
           setState({
             type: 'verify',
@@ -85,12 +105,9 @@ export const Login = () => {
         server: auth.server.domain,
         id: state.id,
       },
-      onSuccess(output: LoginOutput) {
+      async onSuccess(output: LoginOutput) {
         if (output.type === 'success') {
-          navigate({
-            to: '/workspace/$userId',
-            params: { userId: output.workspaces[0]!.user.id },
-          });
+          await navigateToLoginWorkspace(output.workspaces);
         } else if (output.type === 'verify') {
           setState({
             type: 'verify',
@@ -112,16 +129,9 @@ export const Login = () => {
 
     mutateGoogleLogin({
       input: { type: 'google.login', code, server: auth.server.domain },
-      onSuccess(output) {
+      async onSuccess(output) {
         if (output.type === 'success') {
-          if (output.workspaces.length > 0) {
-            navigate({
-              to: '/workspace/$userId',
-              params: { userId: output.workspaces[0]!.user.id },
-            });
-          } else {
-            navigate({ to: '/create' });
-          }
+          await navigateToLoginWorkspace(output.workspaces);
         } else if (output.type === 'verify') {
           setState({
             type: 'verify',

@@ -11,6 +11,8 @@ export const createAccountsCollection = () => {
     autoIndex: 'eager',
     sync: {
       sync({ begin, write, commit, markReady }) {
+        const knownKeys = new Set<string>();
+
         window.colanode
           .executeQuery({
             type: 'account.list',
@@ -19,7 +21,11 @@ export const createAccountsCollection = () => {
             begin();
 
             for (const account of accounts) {
-              write({ type: 'insert', value: account });
+              write({
+                type: knownKeys.has(account.id) ? 'update' : 'insert',
+                value: account,
+              });
+              knownKeys.add(account.id);
             }
 
             commit();
@@ -29,15 +35,27 @@ export const createAccountsCollection = () => {
         const subscriptionId = window.eventBus.subscribe((event) => {
           if (event.type === 'account.created') {
             begin();
-            write({ type: 'insert', value: event.account });
+            write({
+              type: knownKeys.has(event.account.id) ? 'update' : 'insert',
+              value: event.account,
+            });
+            knownKeys.add(event.account.id);
             commit();
           } else if (event.type === 'account.updated') {
             begin();
-            write({ type: 'update', value: event.account });
+            write({
+              type: knownKeys.has(event.account.id) ? 'update' : 'insert',
+              value: event.account,
+            });
+            knownKeys.add(event.account.id);
             commit();
           } else if (event.type === 'account.deleted') {
+            if (!knownKeys.has(event.account.id)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.account });
+            knownKeys.delete(event.account.id);
             commit();
           }
         });

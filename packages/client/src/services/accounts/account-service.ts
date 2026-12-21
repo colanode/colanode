@@ -43,8 +43,12 @@ export class AccountService {
     this.socket = new AccountSocket(this);
     this.client = this.app.client.extend({
       prefixUrl: this.server.httpBaseUrl,
-      headers: {
-        Authorization: `Bearer ${this.account.token}`,
+      hooks: {
+        beforeRequest: [
+          (request) => {
+            request.headers.set('Authorization', `Bearer ${this.account.token}`);
+          },
+        ],
       },
     });
 
@@ -98,6 +102,8 @@ export class AccountService {
 
   public updateAccount(account: Account): void {
     this.account.email = account.email;
+    this.account.name = account.name;
+    this.account.avatar = account.avatar;
     this.account.token = account.token;
     this.account.deviceId = account.deviceId;
   }

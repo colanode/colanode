@@ -168,4 +168,29 @@ describe('Service Worker', () => {
     expect(emojisExist).toBe(true);
     expect(iconsExist).toBe(true);
   });
+
+  it('excludes navigation requests from same-origin asset caching', async () => {
+    const { registerRoute } = await import('workbox-routing');
+    await importWorker();
+
+    expect(registerRoute).toHaveBeenCalledTimes(1);
+    const matcher = vi.mocked(registerRoute).mock.calls[0]?.[0] as (ctx: {
+      request: { mode: string };
+      url: URL;
+    }) => boolean;
+
+    expect(
+      matcher({
+        request: { mode: 'navigate' },
+        url: new URL('https://example.com/auth/login'),
+      })
+    ).toBe(false);
+
+    expect(
+      matcher({
+        request: { mode: 'cors' },
+        url: new URL('https://example.com/assets/index.js'),
+      })
+    ).toBe(true);
+  });
 });

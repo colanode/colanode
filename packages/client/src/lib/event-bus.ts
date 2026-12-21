@@ -36,7 +36,11 @@ export class EventBusService {
 
   public publish(event: Event) {
     this.subscriptions.forEach((subscription) => {
-      subscription.callback(event);
+      try {
+        subscription.callback(event);
+      } catch (error) {
+        console.error('EventBus subscriber error:', error);
+      }
     });
   }
 }

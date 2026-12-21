@@ -41,7 +41,7 @@ export class WorkspaceService {
   public readonly nodeCounters: NodeCountersService;
 
   private readonly workspaceFilesCleanJobScheduleId: string;
-  private readonly eventSubscriptionId: string;
+  private eventSubscriptionId: string | null = null;
 
   constructor(workspace: Workspace, account: AccountService) {
     debug(`Initializing workspace service ${workspace.workspaceId}`);
@@ -67,18 +67,6 @@ export class WorkspaceService {
     this.nodeCounters = new NodeCountersService(this);
 
     this.workspaceFilesCleanJobScheduleId = `workspace.files.clean.${this.account.id}.${this.workspace.workspaceId}`;
-    this.eventSubscriptionId = eventBus.subscribe((event) => {
-      if (
-        (event.type === 'account.connection.opened' &&
-          event.accountId === this.account.id) ||
-        (event.type === 'server.availability.changed' &&
-          event.isAvailable &&
-          event.domain === this.account.server.domain)
-      ) {
-        this.mutations.scheduleSync(500);
-        this.files.retryPendingUploads(false);
-      }
-    });
   }
 
   public get workspaceId(): string {
@@ -118,7 +106,16 @@ export class WorkspaceService {
     await this.synchronizer.init();
     await this.radar.init();
     await this.files.init();
-    await this.mutations.scheduleSync(1000);
+
+    const pendingMutation = await this.database
+      .selectFrom('mutations')
+      .select('id')
+      .limit(1)
+      .executeTakeFirst();
+
+    if (pendingMutation) {
+      await this.mutations.scheduleSync(1000);
+    }
 
     await this.account.app.jobs.upsertJobSchedule(
       this.workspaceFilesCleanJobScheduleId,
@@ -134,6 +131,21 @@ export class WorkspaceService {
         },
       }
     );
+
+    if (!this.eventSubscriptionId) {
+      this.eventSubscriptionId = eventBus.subscribe((event) => {
+        if (
+          (event.type === 'account.connection.opened' &&
+            event.accountId === this.account.id) ||
+          (event.type === 'server.availability.changed' &&
+            event.isAvailable &&
+            event.domain === this.account.server.domain)
+        ) {
+          this.mutations.scheduleSync(500).catch(() => {});
+          this.files.retryPendingUploads(false).catch(() => {});
+        }
+      });
+    }
   }
 
   private async migrate(): Promise<void> {
@@ -155,7 +167,10 @@ export class WorkspaceService {
 
   public async delete(): Promise<void> {
     try {
-      eventBus.unsubscribe(this.eventSubscriptionId);
+      if (this.eventSubscriptionId) {
+        eventBus.unsubscribe(this.eventSubscriptionId);
+        this.eventSubscriptionId = null;
+      }
       this.database.destroy();
       this.synchronizer.destroy();
       this.radar.destroy();

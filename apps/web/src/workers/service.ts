@@ -19,7 +19,8 @@ self.__WB_DISABLE_DEV_LOGS = true;
 precacheAndRoute(self.__WB_MANIFEST);
 
 registerRoute(
-  ({ url }) => url.origin === self.location.origin,
+  ({ request, url }) =>
+    url.origin === self.location.origin && request.mode !== 'navigate',
   new StaleWhileRevalidate({
     cacheName: 'same-origin-assets',
   })

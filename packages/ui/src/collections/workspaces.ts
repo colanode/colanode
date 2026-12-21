@@ -11,6 +11,8 @@ export const createWorkspacesCollection = () => {
     autoIndex: 'eager',
     sync: {
       sync({ begin, write, commit, markReady }) {
+        const knownKeys = new Set<string>();
+
         window.colanode
           .executeQuery({
             type: 'workspace.list',
@@ -19,7 +21,11 @@ export const createWorkspacesCollection = () => {
             begin();
 
             for (const workspace of workspaces) {
-              write({ type: 'insert', value: workspace });
+              write({
+                type: knownKeys.has(workspace.userId) ? 'update' : 'insert',
+                value: workspace,
+              });
+              knownKeys.add(workspace.userId);
             }
 
             commit();
@@ -29,15 +35,27 @@ export const createWorkspacesCollection = () => {
         const subscriptionId = window.eventBus.subscribe((event) => {
           if (event.type === 'workspace.created') {
             begin();
-            write({ type: 'insert', value: event.workspace });
+            write({
+              type: knownKeys.has(event.workspace.userId) ? 'update' : 'insert',
+              value: event.workspace,
+            });
+            knownKeys.add(event.workspace.userId);
             commit();
           } else if (event.type === 'workspace.updated') {
             begin();
-            write({ type: 'update', value: event.workspace });
+            write({
+              type: knownKeys.has(event.workspace.userId) ? 'update' : 'insert',
+              value: event.workspace,
+            });
+            knownKeys.add(event.workspace.userId);
             commit();
           } else if (event.type === 'workspace.deleted') {
+            if (!knownKeys.has(event.workspace.userId)) {
+              return;
+            }
             begin();
             write({ type: 'delete', value: event.workspace });
+            knownKeys.delete(event.workspace.userId);
             commit();
           }
         });

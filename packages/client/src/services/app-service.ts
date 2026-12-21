@@ -215,7 +215,10 @@ export class AppService {
 
   public async initAccount(account: Account): Promise<AccountService> {
     if (this.accounts.has(account.id)) {
-      return this.accounts.get(account.id)!;
+      const existing = this.accounts.get(account.id)!;
+      existing.updateAccount(account);
+      existing.socket.checkConnection();
+      return existing;
     }
 
     const server = this.servers.get(account.server);
