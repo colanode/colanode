@@ -124,3 +124,120 @@
     fade-fill 0.75s ease-in-out 3.3s forwards,
     hide-stroke 0.15s ease-in-out 3.9s forwards;
 }
+
+
+@page {
+  size: A4;
+  margin: 16mm 14mm;
+}
+
+@media print {
+  :root,
+  .dark,
+  html,
+  body {
+    --background: #ffffff;
+    --foreground: #111827;
+    --card: #ffffff;
+    --card-foreground: #111827;
+    --popover: #ffffff;
+    --popover-foreground: #111827;
+    --primary: #111827;
+    --primary-foreground: #ffffff;
+    --secondary: #f3f4f6;
+    --secondary-foreground: #111827;
+    --muted: #f3f4f6;
+    --muted-foreground: #4b5563;
+    --accent: #f3f4f6;
+    --accent-foreground: #111827;
+    --border: #d1d5db;
+    --input: #d1d5db;
+    background: #ffffff !important;
+    color: #111827 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  #root {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  [data-slot='scroll-area'],
+  [data-slot='scroll-area-viewport'],
+  [data-radix-scroll-area-viewport],
+  [data-radix-scroll-area-viewport] > div {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  [data-slot='scroll-area-scrollbar'],
+  [data-sonner-toaster],
+  [data-radix-popper-content-wrapper],
+  [data-tippy-root],
+  .tippy-box {
+    display: none !important;
+  }
+
+  .ProseMirror .is-empty::before,
+  .ProseMirror .is-editor-empty:first-child::before {
+    display: none !important;
+    content: none !important;
+  }
+
+  .ProseMirror {
+    color: #111827 !important;
+  }
+
+  .ProseMirror h1,
+  .ProseMirror h2,
+  .ProseMirror h3,
+  .ProseMirror h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .ProseMirror img,
+  .ProseMirror pre,
+  .ProseMirror blockquote,
+  .ProseMirror tr,
+  [data-node-view-wrapper] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .ProseMirror img {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  .ProseMirror pre,
+  .ProseMirror code,
+  .ProseMirror mark,
+  ul[data-type='taskList'] li > label input[type='checkbox'] {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .ProseMirror pre {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    background: #f3f4f6 !important;
+    border: 1px solid #d1d5db !important;
+    color: #111827 !important;
+  }
+
+  .ProseMirror table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .ProseMirror a {
+    color: #1d4ed8 !important;
+    text-decoration: underline;
+  }
+}

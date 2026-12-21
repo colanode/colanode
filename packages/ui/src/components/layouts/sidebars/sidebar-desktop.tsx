@@ -25,7 +25,7 @@ export const SidebarDesktop = () => {
     <Resizable
       as="aside"
       size={{ width: width ?? DEFAULT_WIDTH, height: '100%' }}
-      className="border-r border-sidebar-border"
+      className="border-r border-sidebar-border print:hidden"
       minWidth={200}
       maxWidth={500}
       enable={{

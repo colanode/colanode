@@ -1,4 +1,4 @@
-import { Copy, Image, LetterText, Settings, Trash2 } from 'lucide-react';
+import { Copy, FileDown, Image, LetterText, Settings, Trash2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
 import { LocalPageNode } from '@colanode/client/types';
@@ -26,6 +26,33 @@ export const PageSettings = ({ page, role }: PageSettingsProps) => {
 
   const canEdit = hasNodeRole(role, 'editor');
   const canDelete = hasNodeRole(role, 'editor');
+
+  const handleExportPdf = () => {
+    const previousTitle = document.title;
+    const exportTitle = page.name.trim() || 'Colanode Page';
+    let restored = false;
+
+    const restoreTitle = () => {
+      if (restored) {
+        return;
+      }
+      restored = true;
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+
+    document.title = exportTitle;
+    window.addEventListener('afterprint', restoreTitle);
+
+    // Wait briefly so the Radix dropdown portal unmounts and unlocks scroll before print preview
+    window.setTimeout(() => {
+      try {
+        window.print();
+      } finally {
+        window.setTimeout(restoreTitle, 1000);
+      }
+    }, 150);
+  };
 
   return (
     <Fragment>
@@ -70,6 +97,13 @@ export const PageSettings = ({ page, role }: PageSettingsProps) => {
           >
             <Copy className="size-4" />
             Duplicate
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="flex items-center gap-2 cursor-pointer"
+            onClick={handleExportPdf}
+          >
+            <FileDown className="size-4" />
+            Export as PDF
           </DropdownMenuItem>
           <DropdownMenuItem
             className="flex items-center gap-2 cursor-pointer"

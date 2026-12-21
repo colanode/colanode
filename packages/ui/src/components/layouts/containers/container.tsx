@@ -45,10 +45,10 @@ export const Container = ({
         scrollViewportRef,
       }}
     >
-      <div className="flex h-full flex-col">
+      <div className="flex h-full flex-col print:block print:h-auto">
         <div
           className={cn(
-            'sticky top-0 z-20 flex flex-row w-full items-center gap-2 p-3 h-10 mb-2 shrink-0 bg-background/80 backdrop-blur',
+            'sticky top-0 z-20 flex flex-row w-full items-center gap-2 p-3 h-10 mb-2 shrink-0 bg-background/80 backdrop-blur print:hidden',
             app.type === 'mobile' && 'p-0 pr-2'
           )}
         >
@@ -67,14 +67,20 @@ export const Container = ({
             </div>
           </div>
         </div>
-        <ScrollArea ref={scrollAreaRef} className="overflow-hidden h-full">
-          <ScrollViewport ref={scrollViewportRef} className="h-full">
-            <div className="lg:px-10 px-4 min-h-0 flex-1 h-full">
+        <ScrollArea
+          ref={scrollAreaRef}
+          className="overflow-hidden h-full print:h-auto print:overflow-visible"
+        >
+          <ScrollViewport
+            ref={scrollViewportRef}
+            className="h-full print:h-auto print:overflow-visible"
+          >
+            <div className="lg:px-10 px-4 min-h-0 flex-1 h-full print:h-auto print:px-0">
               {children}
             </div>
           </ScrollViewport>
-          <ScrollBar orientation="horizontal" />
-          <ScrollBar orientation="vertical" />
+          <ScrollBar orientation="horizontal" className="print:hidden" />
+          <ScrollBar orientation="vertical" className="print:hidden" />
         </ScrollArea>
       </div>
     </ContainerContext.Provider>

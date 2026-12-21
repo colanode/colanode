@@ -7,9 +7,9 @@ export const WorkspaceLayout = () => {
   const isMobile = useIsMobile();
 
   return (
-    <div className="w-full h-full flex">
+    <div className="w-full h-full flex print:block print:h-auto">
       {!isMobile && <SidebarDesktop />}
-      <section className="min-w-0 flex-1">
+      <section className="min-w-0 flex-1 print:w-full print:flex-none">
         <Outlet />
       </section>
     </div>
